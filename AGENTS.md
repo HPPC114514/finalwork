@@ -36,4 +36,43 @@
 - 后端约束：基于 Cloudflare Workers 生态实现，业务逻辑使用 Workers 与 Durable Objects（按需），数据管理分别使用 D1（关系数据）、KV（键值配置与缓存）和 R2（图片与文件资产）。详见 [docs/tech-stack.md](docs/tech-stack.md)。
 - 文档命名规范：`docs/` 下的文件名统一使用小写英文字母与短横线（如 `tech-stack.md`），不使用中文和空格。
 - 变更范围控制：修改单个模块时，不破坏其他模块的既有功能；涉及跨模块联动（如二手书按课程聚合）时，在相关文档中注明依赖关系。
-- Git 工作流：直接提交并推送到 `main` 分支，不要创建或使用额外功能分支。
+- Git 工作流：成员在各自的 fork 仓库（`用户名/finalwork`）的 `main` 分支上开发，本地提交推送到自己 fork 的 `main` 分支，再通过 Pull Request 合并到主仓库 `shld305/finalwork` 的 `main` 分支，由组长 / 后端（`shld305`）审核合并；不在主仓库直接提交，也不使用额外功能分支。
+
+## Git 身份与远端（AI 助手按此执行）
+
+本节是给 AI 助手看的可执行约定。这份文件由全体成员的 AI 助手读取，同一条规则对组长和成员的动作不同，因此 AI 助手必须先判定身份，再只执行该身份对应的动作。在每次修改代码前，以及执行任何提交、推送或建 PR 之前，都要重新确认身份与远端并同步上游，不要凭猜测操作。
+
+1. 判定身份（第一步，必须先做）：
+   - 运行 `git remote -v` 和 `git config user.name`，对照 [docs/team.md](docs/team.md) 的成员表。
+   - `origin` 为 `shld305/finalwork` 且 `user.name` 为 `shld305`：组长身份。
+   - `origin` 为 `用户名/finalwork` 且 `user.name` 是成员表中的成员：成员身份。
+   - 无法确认时（`user.name` 为空、不在成员表内，或与 `origin` 指向不一致），先向本人询问 GitHub 用户名并确认身份，不要猜测，也不要默认按组长处理。
+
+2. 每次修改代码前先检查上游（强制）：动手改代码之前，先确认上游有没有新提交。
+   - 成员：运行 `git fetch upstream`，再看 `git log --oneline main..upstream/main`，有输出表示上游已更新。
+   - 组长（`shld305`）：没有 `upstream`，改用 `git fetch origin` 与 `git log --oneline main..origin/main` 判断。
+   - 上游有更新时，成员先把自己的 fork 同步到上游，再在本地拉取自己的 fork：
+
+```bash
+git checkout main
+git merge --ff-only upstream/main
+git push origin main
+git pull --ff-only origin main
+```
+
+   - 组长只需 `git pull --ff-only origin main`。
+   - 上游没有更新时跳过同步，直接改代码。
+   - `--ff-only` 失败说明本地有未推送提交或已与上游分叉，不要强推，先向本人说明情况并等待处理。
+3. 组长身份（`shld305`）的远端与推送：`origin` 保持 `https://github.com/shld305/finalwork`，不需要 `upstream`；本地提交后直接 `git push origin main`，并负责审核合并成员 PR。
+4. 成员身份的远端与推送：`origin` 必须是本人 fork 的 `https://github.com/<用户名>/finalwork.git`，`upstream` 为主仓库 `https://github.com/shld305/finalwork.git`；本地提交只推送到自己 fork 的 `main` 分支（`git push origin main`），不建功能分支。若发现 `origin` 仍指向主仓库，按下列命令改成本人 fork（`<用户名>` 替换为成员 GitHub 用户名）：
+
+```bash
+git remote rename origin upstream
+git remote add origin https://github.com/<用户名>/finalwork.git
+git remote -v
+git push -u origin main
+```
+
+5. 成员身份的前置条件：本人 fork 必须已在 GitHub 上创建。AI 助手无法代为创建 fork，发现没有 fork 时应提示成员先在 GitHub 页面点击 Fork。
+6. 全体适用的提交身份：`git config user.name` 与 `git config user.email` 必须是操作者本人的 GitHub 账号信息，避免提交名义错乱。
+7. 禁止项（全体适用）：不得向 `upstream`（主仓库）直接 push；不得使用 `git push --force` 覆盖远端历史；不得在主仓库或本人 fork 创建功能分支，成员一律在 fork 的 `main` 上提交，合并统一走 PR 到 `shld305/finalwork` 的 `main`。

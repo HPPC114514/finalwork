@@ -41,7 +41,8 @@
 
 ## 协作约定
 
-- 分支与合并：成员各自在分支开发，通过 Pull Request 合并到 `main`，由组长 / 后端（`shld305`）审核合并。
+- 分支与合并：成员各自在各自的 fork 仓库（`用户名/finalwork`）的 `main` 分支上开发，本地提交推送到自己 fork 的 `main` 分支，再通过 Pull Request 合并到主仓库 `shld305/finalwork` 的 `main` 分支，由组长 / 后端（`shld305`）审核合并；不建功能分支。
+- 同步上游：每次动手改代码之前，先检查主仓库 `shld305/finalwork` 的 `main` 是否有新提交。成员执行 `git fetch upstream` 后用 `git log --oneline main..upstream/main` 判断；组长（`shld305`）没有 `upstream`，用 `git fetch origin` 与 `git log --oneline main..origin/main` 判断。上游有更新时，成员先把自己 fork 的 `main` 同步到上游（`git merge --ff-only upstream/main` 并 `git push origin main`），再在本地 `git pull --ff-only origin main`；组长只需 `git pull --ff-only origin main`。`--ff-only` 失败说明本地有未推送提交或已与上游分叉，不得强推，应先说明情况并处理。
 - 交接点：前后端以 [implementation-plan.md](implementation-plan.md) 与 [tech-stack-plan.md](tech-stack-plan.md) 第 5 节接口契约为准对齐类型与数据格式；答辩 / 部署（`HPPC114514`）负责 Cloudflare CI、线上环境与演示准备；测试 / bug（`2703393201`）的测试用例与 bug 清单作为验收与回归依据。
 - 契约同步：功能字段、接口契约、业务规则或交互方式变更时，同步更新 `docs/` 下对应文档，涉及阶段划分或接口契约的同步更新实现计划。
 - 变更范围：修改单个模块不得破坏其他模块的既有功能。
