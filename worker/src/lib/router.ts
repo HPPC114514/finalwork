@@ -1,4 +1,14 @@
 import type { User } from './auth';
+import { ApiError } from './http';
+
+// 非法百分号编码属于客户端路径错误，转换为 400 而不是落到全局 500
+function decodeSegment(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new ApiError(400, 'BAD_REQUEST', '路径包含非法的百分号编码');
+  }
+}
 
 export interface Ctx {
   request: Request;
@@ -49,7 +59,7 @@ export function createRouter(): Router {
           if (segment === '*') {
             params['*'] = parts
               .slice(index)
-              .map((part) => decodeURIComponent(part))
+              .map((part) => decodeSegment(part))
               .join('/');
             return { handler: route.handler, params };
           }
@@ -58,7 +68,7 @@ export function createRouter(): Router {
             break;
           }
           if (segment.startsWith(':')) {
-            params[segment.slice(1)] = decodeURIComponent(parts[index]);
+            params[segment.slice(1)] = decodeSegment(parts[index]);
           } else if (segment !== parts[index]) {
             matched = false;
             break;

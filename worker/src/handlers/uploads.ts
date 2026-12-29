@@ -50,8 +50,17 @@ export function registerUploadRoutes(router: Router): void {
     if (!contentType.includes('multipart/form-data')) {
       throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', '请求体必须是 multipart/form-data');
     }
+    if (!/;\s*boundary\s*=\s*(?:"[^"]+"|[^;\s]+)/i.test(contentType)) {
+      throw new ApiError(400, 'BAD_REQUEST', 'multipart/form-data 缺少 boundary 参数');
+    }
 
-    const file = (await request.formData()).get('file');
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      throw new ApiError(400, 'BAD_REQUEST', '请求体不是合法的 multipart/form-data');
+    }
+    const file = form.get('file');
     const issues: Issue[] = [];
     if (!(file instanceof File)) {
       issues.push({ field: 'file', message: '请选择要上传的封面图' });

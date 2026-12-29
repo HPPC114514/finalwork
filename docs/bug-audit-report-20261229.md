@@ -10,19 +10,19 @@
 
 ## 问题总览
 
-| 严重级别 | 模块 | 位置 | 简要描述 |
-|---|---|---|---|
-| P1 | 前端集成 | `frontend/src/models/api.ts:44` | 前端完全未接入 Worker API，所有业务数据仅保存在浏览器 `localStorage` |
-| P1 | 备份恢复 | `worker/src/handlers/backup.ts:79` | 备份导入跨多个 `DB.batch()` 执行且无整体事务，后批失败会留下空库或半恢复数据 |
-| P2 | 请求校验 | `worker/src/lib/http.ts:113` | JSON 数字字段接受布尔值、数组等隐式转换，价格归一化还可能溢出为 `Infinity` |
-| P2 | 个人偏好 | `worker/src/handlers/preferences.ts:28` | 并行部分更新采用先读后整行覆盖，可能静默丢失一个字段的更新 |
-| P2 | 示例初始化 | `worker/src/seed.ts:76` | 新账号并行首次读取课程和书目时会重复写入示例数据 |
-| P2 | 前端启动 | `frontend/src/models/api.ts:48` | 损坏或不兼容的本地数据会在模块初始化时抛错，导致 SPA 白屏 |
-| P2 | 分页 | `worker/src/lib/http.ts:225` | 极大 `page` 会令分页偏移量溢出为非有限值，列表请求进入 500 分支 |
-| P2 | 文件上传 | `worker/src/handlers/uploads.ts:54` | 非法或缺少 boundary 的 multipart 请求会落入通用 500 |
-| P2 | 路由参数 | `worker/src/lib/router.ts:52` | 参数中非法百分号编码会抛出未经转换的 `URIError`，接口返回 500 |
-| P2 | R2 生命周期 | `worker/src/handlers/uploads.ts:75` | 导出快照持续累积，未绑定书目的已上传封面也不会被回收 |
-| P2 | 教室详情 | `worker/src/handlers/classrooms.ts:153` | 教室占用详情未查询收藏关系，响应中的 `classroom.favorited` 恒为 `false` |
+| 严重级别 | 模块 | 位置 | 简要描述 | 状态 |
+|---|---|---|---|---|
+| P1 | 前端集成 | `frontend/src/models/api.ts:44` | 前端完全未接入 Worker API，所有业务数据仅保存在浏览器 `localStorage` | 待处理（前端范围） |
+| P1 | 备份恢复 | `worker/src/handlers/backup.ts:79` | 备份导入跨多个 `DB.batch()` 执行且无整体事务，后批失败会留下空库或半恢复数据 | 已修复 |
+| P2 | 请求校验 | `worker/src/lib/http.ts:113` | JSON 数字字段接受布尔值、数组等隐式转换，价格归一化还可能溢出为 `Infinity` | 已修复 |
+| P2 | 个人偏好 | `worker/src/handlers/preferences.ts:28` | 并行部分更新采用先读后整行覆盖，可能静默丢失一个字段的更新 | 已修复 |
+| P2 | 示例初始化 | `worker/src/seed.ts:76` | 新账号并行首次读取课程和书目时会重复写入示例数据 | 已修复 |
+| P2 | 前端启动 | `frontend/src/models/api.ts:48` | 损坏或不兼容的本地数据会在模块初始化时抛错，导致 SPA 白屏 | 待处理（前端范围） |
+| P2 | 分页 | `worker/src/lib/http.ts:225` | 极大 `page` 会令分页偏移量溢出为非有限值，列表请求进入 500 分支 | 已修复 |
+| P2 | 文件上传 | `worker/src/handlers/uploads.ts:54` | 非法或缺少 boundary 的 multipart 请求会落入通用 500 | 已修复 |
+| P2 | 路由参数 | `worker/src/lib/router.ts:52` | 参数中非法百分号编码会抛出未经转换的 `URIError`，接口返回 500 | 已修复 |
+| P2 | R2 生命周期 | `worker/src/handlers/uploads.ts:75` | 导出快照持续累积，未绑定书目的已上传封面也不会被回收 | 已修复 |
+| P2 | 教室详情 | `worker/src/handlers/classrooms.ts:153` | 教室占用详情未查询收藏关系，响应中的 `classroom.favorited` 恒为 `false` | 已修复 |
 
 ## 已核实问题详情
 
@@ -111,3 +111,21 @@
 - 前端模板未发现 `v-html`、`innerHTML`、不安全 `href` 或动态脚本执行入口；后端查询未发现字符串拼接用户输入产生的 SQL 注入路径。
 - CORS 当前回显任意 `Origin` 并允许凭证，但会话 Cookie 同时设置了 `SameSite=Lax`；在现有同域部署与 Cookie 配置下未确认可跨站利用的完整链路，因此未列为已核实缺陷。
 - 独立 Node 只读内存验证覆盖了数字 coercion、`1e308` 归一化溢出、极大分页偏移量和非法百分号路径解码；未启动 Worker、D1、R2 或前端开发服务器。
+
+## 后端修复记录（2026-12-29）
+
+本次只修复 `worker/src`，接口路径与响应结构保持不变，前端可直接继续对接。前端两项（未接入 Worker API、本地数据损坏导致白屏）留待前端处理。
+
+| 问题 | 处理 |
+|---|---|
+| 备份导入原子性 | 清空、重建与初始化标记更新改为单个 `DB.batch()`；新增导入上限（课程 300、书目 500、收藏 500），超出返回 413 `PAYLOAD_TOO_LARGE` 且不写库 |
+| JSON 数值校验 | `readInt` / `readNumber` 只接受 JSON number；售价增加上限 9999.99 |
+| 偏好并发更新 | 改为字段级 `UPDATE`，配合 `INSERT ... ON CONFLICT DO NOTHING` 占位，响应读取写入后的行 |
+| 示例初始化 | 用 `UPDATE users SET seeded = 1 WHERE id = ? AND seeded = 0` 抢占，仅 `changes = 1` 的请求写入示例数据，失败回滚标记 |
+| 分页溢出 | `page` 增加上限 10000，超出返回 400 |
+| 畸形 multipart | 校验 boundary 参数并捕获 `formData()` 解析异常，返回 400 |
+| 非法百分号编码 | 路由解码异常转换为 400 `BAD_REQUEST` |
+| R2 回收 | 导出快照每账号保留最近 5 份；导出时回收超过 24 小时且未被书目引用的封面，回收失败不影响导出 |
+| 教室占用收藏状态 | 列表与占用详情共用同一投影，占用详情按当前账号左连接收藏 |
+
+验证方式：`npm run typecheck` 通过；本地 `wrangler dev` 下逐项请求验证，覆盖超限分页、非法百分号编码、缺少 boundary、布尔 / 数组 / 字符串 / `1e308` 售价、并发偏好更新、收藏后的占用详情、6 个并发首次读取、413 导入且数据未变、连续 7 次导出后仅保留 5 份快照，以及未绑定与已绑定封面均未被误删。

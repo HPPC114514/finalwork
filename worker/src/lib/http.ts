@@ -110,11 +110,12 @@ export function readInt(
     if (options.required) issues.push({ field, message: `${label}不能为空` });
     return null;
   }
-  const value = typeof raw === 'number' ? raw : Number(raw);
-  if (!Number.isInteger(value)) {
+  // 请求体只接受 JSON number：布尔值、数组与数字字符串不再隐式转换
+  if (typeof raw !== 'number' || !Number.isInteger(raw)) {
     issues.push({ field, message: `${label}必须是整数` });
     return null;
   }
+  const value = raw;
   if (options.min !== undefined && value < options.min) {
     issues.push({ field, message: `${label}不能小于 ${options.min}` });
   }
@@ -136,11 +137,12 @@ export function readNumber(
     if (options.required) issues.push({ field, message: `${label}不能为空` });
     return null;
   }
-  const value = typeof raw === 'number' ? raw : Number(raw);
-  if (!Number.isFinite(value)) {
+  // 请求体只接受 JSON number：布尔值、数组与数字字符串不再隐式转换
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
     issues.push({ field, message: `${label}必须是数字` });
     return null;
   }
+  const value = raw;
   if (options.min !== undefined && value < options.min) {
     issues.push({ field, message: `${label}不能小于 ${options.min}` });
   }
@@ -219,8 +221,11 @@ export function queryList(url: URL, key: string): string[] {
     .filter((value) => value !== '');
 }
 
+// 页码上限：避免 (page - 1) * pageSize 溢出为非有限值后绑定到 OFFSET
+const MAX_PAGE = 10000;
+
 export function readPagination(url: URL): { page: number; pageSize: number; offset: number } {
-  const page = queryInt(url, 'page', { min: 1 }) ?? 1;
+  const page = queryInt(url, 'page', { min: 1, max: MAX_PAGE }) ?? 1;
   const pageSize = queryInt(url, 'pageSize', { min: 1, max: 100 }) ?? 20;
   return { page, pageSize, offset: (page - 1) * pageSize };
 }

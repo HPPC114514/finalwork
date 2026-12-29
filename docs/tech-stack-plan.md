@@ -111,8 +111,8 @@ finalwork/
 
 路由在 [Worker 入口](../worker/src/index.ts) 注册，处理逻辑见 [handlers](../worker/src/handlers/)。以下路径均含 `/api` 前缀。页面目前使用本地数据，下面的请求可以直接向本地 Worker 发送。
 
-- [JSON 响应](../worker/src/lib/http.ts) 成功时为 `{ data, error: null }`，失败时为 `{ data: null, error: { code, message, details } }`。字段错误列表中的每项含 `field` 和 `message`，无明细时 `details` 为 null。封面读取成功直接返回图片。
-- 教室、书目、收藏列表按 `page` 和 `pageSize` 分页，默认第 1 页、每页 20 条，每页最多 100 条。`data` 含 `items`、`total`、`page` 和 `pageSize`。课程和教学楼列表直接在 `data` 中返回数组。
+- [JSON 响应](../worker/src/lib/http.ts) 成功时为 `{ data, error: null }`，失败时为 `{ data: null, error: { code, message, details } }`。字段错误列表中的每项含 `field` 和 `message`，无明细时 `details` 为 null。封面读取成功直接返回图片。请求体中的数值字段只接受 JSON number，字符串转换仅用于 URL 查询参数。
+- 教室、书目、收藏列表按 `page` 和 `pageSize` 分页，默认第 1 页、每页 20 条，每页最多 100 条，`page` 最大 10000，超出返回 400。`data` 含 `items`、`total`、`page` 和 `pageSize`。课程和教学楼列表直接在 `data` 中返回数组。
 - 当前账号由 [会话解析逻辑](../worker/src/lib/auth.ts) 决定。无有效会话时使用共享演示账号。业务写入同样适用，详见[账号与备份](common.md)。
 
 ### 账号、配置与偏好
@@ -125,7 +125,7 @@ finalwork/
 | `GET /api/auth/me` | 返回当前身份 id、username、isDemo |
 | `GET /api/config` | 返回全局 currentWeek 和 sections，每节含 section、start、end |
 | `GET /api/preferences` | 读取个人偏好，缺省值见 [preferences.ts](../worker/src/handlers/preferences.ts) |
-| `PUT /api/preferences` | 合并指定字段，返回更新后的偏好。currentWeek 可取 1～20 或 null |
+| `PUT /api/preferences` | 只更新提交的字段（字段级更新，并发请求互不覆盖），返回写入后的完整偏好。currentWeek 可取 1～20 或 null |
 
 ### 课程与自习室
 
@@ -137,7 +137,7 @@ finalwork/
 | `DELETE /api/courses/:id` | 删除本人课程 |
 | `GET /api/buildings` | 返回教学楼 id、name、sortOrder |
 | `GET /api/classrooms` | 按[教室查询参数](classroom.md)筛选，收藏优先，排序后分页 |
-| `GET /api/classrooms/:id/occupancy` | 可选 weekday，默认使用北京时间当天。返回 classroom、weekday、sections |
+| `GET /api/classrooms/:id/occupancy` | 可选 weekday，默认使用北京时间当天。返回 classroom、weekday、sections，classroom 按当前账号带 favorited |
 
 ### 书目、封面与收藏
 
@@ -159,8 +159,8 @@ finalwork/
 
 | 方法与路径 | 请求与结果 |
 |---|---|
-| `GET /api/backup/export` | 返回版本 1 的备份对象，同时在 R2 存档 |
-| `POST /api/backup/import` | 请求体直接传导出响应的 data，返回 imported 与 skipped 统计 |
+| `GET /api/backup/export` | 返回版本 1 的备份对象，同时在 R2 存档；每个账号只保留最近 5 份快照，并回收超过 24 小时且未被书目引用的封面 |
+| `POST /api/backup/import` | 请求体直接传导出响应的 data，返回 imported 与 skipped 统计。清空与重建在单个 D1 批次内原子完成；课程、书目、收藏分别上限 300、500、500 条，超出返回 413 `PAYLOAD_TOO_LARGE` |
 | `POST /api/backup/reset` | 提交 mode，取 empty 或 sample，返回 mode、removed 和 seeded |
 
 导入会替换当前账号数据。字段和封面恢复限制见[备份与重置](common.md)。

@@ -75,7 +75,17 @@ export async function seedSampleData(env: Env, userId: string): Promise<{ course
 
 export async function ensureUserSeeded(env: Env, user: User): Promise<void> {
   if (user.seeded) return;
-  await seedSampleData(env, user.id);
-  await env.DB.prepare('UPDATE users SET seeded = 1 WHERE id = ?').bind(user.id).run();
+  // 条件更新原子抢占初始化权：只有把 seeded 从 0 改为 1 的请求才写入示例数据
+  const claim = await env.DB.prepare('UPDATE users SET seeded = 1 WHERE id = ? AND seeded = 0')
+    .bind(user.id)
+    .run();
   user.seeded = true;
+  if (claim.meta.changes !== 1) return;
+  try {
+    await seedSampleData(env, user.id);
+  } catch (error) {
+    // 写入失败时回滚标记，避免账号被标记为已初始化却没有任何示例数据
+    await env.DB.prepare('UPDATE users SET seeded = 0 WHERE id = ?').bind(user.id).run();
+    throw error;
+  }
 }

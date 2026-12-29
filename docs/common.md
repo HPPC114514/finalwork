@@ -13,7 +13,7 @@
 
 注册或登录成功后，Worker 写入有效期 7 天的 HttpOnly Cookie `session`。D1 的 sessions 表用令牌哈希作为主键。退出会删除当前会话并清除 Cookie。无有效会话时，Worker 使用同一个内置账号 `demo`。不同浏览器中的未登录访客会读写同一份演示数据。
 
-首次请求课程列表或书目列表时，[初始化逻辑](../worker/src/seed.ts) 检查 `users.seeded`。尚未初始化时同时写入示例课程和书目。清空或导入后保留初始化标记，空列表不会触发重新填充。
+首次请求课程列表或书目列表时，[初始化逻辑](../worker/src/seed.ts) 检查 `users.seeded`。尚未初始化时同时写入示例课程和书目。清空或导入后保留初始化标记，空列表不会触发重新填充。初始化权通过条件更新原子抢占：并发的首次请求中只有把 `seeded` 从 0 改为 1 的那个写入示例数据，写入失败时回滚标记。
 
 ## 设置与数据范围
 
@@ -24,12 +24,12 @@
 | 教学楼、教室、占用 | 所有账号只读，个人备份、导入和重置均不修改这些数据 |
 | 学期配置 | KV 提供全局默认周次和作息。个人 currentWeek 可设为 1～20，设为 null 表示没有个人覆盖值 |
 
-[个人偏好](../worker/src/handlers/preferences.ts) 支持部分更新。初始主题为 light，可切换为 dark。课表、自习室和书目的视图字段分别为 `scheduleView`（week/day）、`classroomView`（list/matrix）和 `booksView`（card/list），默认取每组第一项。
+[个人偏好](../worker/src/handlers/preferences.ts) 支持部分更新。初始主题为 light，可切换为 dark。课表、自习室和书目的视图字段分别为 `scheduleView`（week/day）、`classroomView`（list/matrix）和 `booksView`（card/list），默认取每组第一项。部分更新只写请求中出现的字段，并发请求互不覆盖；响应返回写入后的完整偏好。
 
 ## Worker 备份与重置
 
-1. 导出时保存响应中的 `data` 对象。它包含 `version: 1`、`exportedAt`、`courses`、`books`、`favorites` 和 `preferences`。未设置偏好时该字段为 null。只导出本人发布的书目，封面只保存 coverKey。
-2. 导入会替换当前账号的课程、书目、收藏和偏好。服务端重新分配书目 ID 并映射相关收藏。不存在、重复或失效的收藏以及不属于本人或已丢失的封面引用会被跳过。检查 `skipped.favorites` 和 `skipped.covers` 了解数量。
+1. 导出时保存响应中的 `data` 对象。它包含 `version: 1`、`exportedAt`、`courses`、`books`、`favorites` 和 `preferences`。未设置偏好时该字段为 null。只导出本人发布的书目，封面只保存 coverKey。每个账号在 R2 只保留最近 5 份导出快照，更早的快照在下次导出时删除；导出同时回收当前账号下超过 24 小时且未被任何书目引用的封面对象，回收失败不影响导出结果。
+2. 导入会替换当前账号的课程、书目、收藏和偏好。服务端重新分配书目 ID 并映射相关收藏。不存在、重复或失效的收藏以及不属于本人或已丢失的封面引用会被跳过。检查 `skipped.favorites` 和 `skipped.covers` 了解数量。清空与重建在同一个 D1 批次（单事务）内完成，任一语句失败则整体不生效，不会留下半恢复数据。单次导入上限为课程 300 条、书目 500 条、收藏 500 条，超出返回 413 `PAYLOAD_TOO_LARGE` 且不改动现有数据。
 3. 重置传入 `{"mode":"empty"}` 清空，或 `{"mode":"sample"}` 清空后写入示例课程和书目。重置会尝试删除原书目关联的 R2 封面。即使保留 JSON 备份，已删除的图片也无法从中恢复。
 
 详见 [backup.ts](../worker/src/handlers/backup.ts) 和[路由表](tech-stack-plan.md#5-worker-接口契约)。

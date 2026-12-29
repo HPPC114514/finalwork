@@ -28,6 +28,14 @@ interface OccupancyRow {
   title: string | null;
 }
 
+// 列表与占用详情共用同一投影：都按当前账号左连接教室收藏，避免两处列集合漂移
+const SELECT_CLASSROOM = `SELECT c.id, c.building_id, b.name AS building_name, c.floor, c.room_number, c.capacity,
+  c.open_time, c.has_socket, c.distance_dorm, c.distance_library,
+  CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END AS favorited
+  FROM classrooms c
+  JOIN buildings b ON b.id = c.building_id
+  LEFT JOIN favorites f ON f.user_id = ? AND f.target_type = 'classroom' AND f.target_id = c.id`;
+
 function mapClassroom(row: ClassroomRow, status: SlotStatus) {
   return {
     id: row.id,
@@ -103,12 +111,7 @@ export function registerClassroomRoutes(router: Router): void {
     }
 
     const rows = await env.DB.prepare(
-      `SELECT c.id, c.building_id, b.name AS building_name, c.floor, c.room_number, c.capacity,
-              c.open_time, c.has_socket, c.distance_dorm, c.distance_library,
-              CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END AS favorited
-       FROM classrooms c
-       JOIN buildings b ON b.id = c.building_id
-       LEFT JOIN favorites f ON f.user_id = ? AND f.target_type = 'classroom' AND f.target_id = c.id
+      `${SELECT_CLASSROOM}
        ${where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''}`,
     )
       .bind(user.id, ...binds)
@@ -150,17 +153,11 @@ export function registerClassroomRoutes(router: Router): void {
     return ok({ items: items.slice(offset, offset + pageSize), total: items.length, page, pageSize });
   });
 
-  router.get('/api/classrooms/:id/occupancy', async ({ env, url, params }) => {
+  router.get('/api/classrooms/:id/occupancy', async ({ env, url, params, user }) => {
     await ensurePublicData(env);
     const config = await getSemesterConfig(env);
-    const classroom = await env.DB.prepare(
-      `SELECT c.id, c.building_id, b.name AS building_name, c.floor, c.room_number, c.capacity,
-              c.open_time, c.has_socket, c.distance_dorm, c.distance_library
-       FROM classrooms c
-       JOIN buildings b ON b.id = c.building_id
-       WHERE c.id = ?`,
-    )
-      .bind(params.id)
+    const classroom = await env.DB.prepare(`${SELECT_CLASSROOM} WHERE c.id = ?`)
+      .bind(user.id, params.id)
       .first<ClassroomRow>();
     if (!classroom) throw new ApiError(404, 'NOT_FOUND', '教室不存在');
 

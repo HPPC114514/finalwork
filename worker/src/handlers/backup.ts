@@ -20,7 +20,14 @@ import { deleteCover } from './uploads';
 
 const BACKUP_VERSION = 1;
 const RESET_MODES = ['empty', 'sample'] as const;
-const BATCH_SIZE = 50;
+
+// 单次导入上限：清空与重建必须落在同一个 D1 批次（单事务）内，超出上限直接拒绝
+const IMPORT_LIMITS = { courses: 300, books: 500, favorites: 500 } as const;
+// 每个账号保留的导出快照份数
+const SNAPSHOT_KEEP = 5;
+// 未绑定书目的封面超过该时长才回收，避免删掉刚上传尚未发布的封面
+const ORPHAN_COVER_TTL_MS = 24 * 60 * 60 * 1000;
+const R2_DELETE_CHUNK = 1000;
 
 function mapBookForBackup(row: BookRow) {
   return {
@@ -76,9 +83,20 @@ function readTime(raw: unknown, fallback: string): string {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : fallback;
 }
 
-async function runStatements(env: Env, statements: D1PreparedStatement[]): Promise<void> {
-  for (let index = 0; index < statements.length; index += BATCH_SIZE) {
-    await env.DB.batch(statements.slice(index, index + BATCH_SIZE));
+async function listObjects(bucket: R2Bucket, prefix: string): Promise<R2Object[]> {
+  const objects: R2Object[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list(cursor ? { prefix, cursor } : { prefix });
+    objects.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return objects;
+}
+
+async function deleteObjects(env: Env, keys: string[]): Promise<void> {
+  for (let index = 0; index < keys.length; index += R2_DELETE_CHUNK) {
+    await env.BUCKET.delete(keys.slice(index, index + R2_DELETE_CHUNK));
   }
 }
 
@@ -92,6 +110,33 @@ async function listOwnCovers(env: Env, userId: string): Promise<string[]> {
     .bind(userId)
     .all<{ cover_key: string }>();
   return rows.results.map((row) => row.cover_key);
+}
+
+// R2 回收为尽力而为：清理失败不影响导出结果
+async function pruneStorage(env: Env, userId: string): Promise<void> {
+  try {
+    const [snapshots, covers, boundCovers] = await Promise.all([
+      listObjects(env.BUCKET, `backups/${userId}/`),
+      listObjects(env.BUCKET, `covers/${userId}/`),
+      listOwnCovers(env, userId),
+    ]);
+
+    // 快照键名是导出时间戳，字典序即时间序，只保留最近 SNAPSHOT_KEEP 份
+    const staleSnapshots = snapshots
+      .map((object) => object.key)
+      .sort((left, right) => (left < right ? 1 : -1))
+      .slice(SNAPSHOT_KEEP);
+
+    const bound = new Set(boundCovers);
+    const cutoff = Date.now() - ORPHAN_COVER_TTL_MS;
+    const orphanCovers = covers
+      .filter((object) => !bound.has(object.key) && object.uploaded.getTime() < cutoff)
+      .map((object) => object.key);
+
+    await deleteObjects(env, [...staleSnapshots, ...orphanCovers]);
+  } catch {
+    console.warn(JSON.stringify({ level: 'warn', message: 'R2 回收失败', userId }));
+  }
 }
 
 function countOf(result: D1Result): number {
@@ -119,6 +164,7 @@ export function registerBackupRoutes(router: Router): void {
     // 同步在 R2 留存一份快照，键为 backups/{userId}/{导出时间}.json
     const key = `backups/${user.id}/${payload.exportedAt.replace(/[:.]/g, '-')}.json`;
     await env.BUCKET.put(key, JSON.stringify(payload), { httpMetadata: { contentType: 'application/json' } });
+    await pruneStorage(env, user.id);
     return ok(payload);
   });
 
@@ -138,6 +184,18 @@ export function registerBackupRoutes(router: Router): void {
       issues.push({ field: 'preferences', message: '偏好数据必须是对象或 null' });
     }
     throwIfIssues(issues);
+
+    const collections = { courses, books, favorites };
+    const oversized: Issue[] = [];
+    for (const field of Object.keys(IMPORT_LIMITS) as (keyof typeof IMPORT_LIMITS)[]) {
+      const limit = IMPORT_LIMITS[field];
+      if (collections[field].length > limit) {
+        oversized.push({ field, message: `${field} 最多 ${limit} 条` });
+      }
+    }
+    if (oversized.length > 0) {
+      throw new ApiError(413, 'PAYLOAD_TOO_LARGE', '备份数据超出单次导入上限', oversized);
+    }
 
     const config = await getSemesterConfig(env);
     await ensurePublicData(env);
@@ -253,7 +311,8 @@ export function registerBackupRoutes(router: Router): void {
       statements.push(upsertPreferences(env, user.id, { ...DEFAULT_PREFERENCES, ...patch }, now));
     }
 
-    await runStatements(env, statements);
+    // 清空与重建放在同一个 D1 批次（单事务）内：任一语句失败则整体不生效，不会留下半恢复数据
+    await env.DB.batch(statements);
     for (const key of existingCovers) {
       if (!keptCovers.has(key)) await deleteCover(env, key);
     }

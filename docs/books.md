@@ -41,11 +41,11 @@
 
 [书目处理逻辑](../worker/src/handlers/books.ts) 区分三种状态。在售 `on_sale` 和已售 `sold` 的列表、详情均包含 contact，演示账号也可读取。已下架 `off_shelf` 仅对发布者可见，其他用户请求详情返回 404。修改他人可见书目返回 403。
 
-新增或编辑必填 title、price、condition 和 contact，price 不得为负数。可选 author、courseName、description、coverKey。成色使用上文四种中文值。新增默认在售，通过独立的状态接口切换状态。
+新增或编辑必填 title、price、condition 和 contact，price 不得为负数、上限 9999.99，且必须是 JSON 数字（字符串、布尔值和数组一律拒绝）。可选 author、courseName、description、coverKey。成色使用上文四种中文值。新增默认在售，通过独立的状态接口切换状态。
 
 列表可按 q、minPrice、maxPrice、condition、status 和 onlyFavorites 组合过滤，status 默认 all。sort 支持 newest、price_asc、price_desc。列表和详情含 publisher、favorited、coverUrl。
 
-[上传封面](../worker/src/handlers/uploads.ts) 使用 multipart/form-data，字段名为 file。单张上限 2 MiB，支持 JPEG、PNG 和 WebP，声明类型须与文件头一致。将返回的 key 填入 coverKey，仅接受当前账号下存在的对象。图片可通过返回的 url 公开读取，书目下架不会限制已知图片地址的访问。
+[上传封面](../worker/src/handlers/uploads.ts) 使用 multipart/form-data，字段名为 file。单张上限 2 MiB，支持 JPEG、PNG 和 WebP，声明类型须与文件头一致。缺少 boundary 参数或正文无法解析时返回 400。将返回的 key 填入 coverKey，仅接受当前账号下存在的对象。图片可通过返回的 url 公开读取，书目下架不会限制已知图片地址的访问。
 
 ## 前端演示版
 

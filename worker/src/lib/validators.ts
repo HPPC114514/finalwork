@@ -10,6 +10,8 @@ export const SCHEDULE_VIEWS = ['week', 'day'] as const;
 export const CLASSROOM_VIEWS = ['list', 'matrix'] as const;
 export const BOOKS_VIEWS = ['card', 'list'] as const;
 export const COVER_KEY_PATTERN = /^covers\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9-]+\.(jpg|png|webp)$/;
+// 售价上限：保证按分归一化（price * 100）不会溢出为非有限值
+export const MAX_BOOK_PRICE = 9999.99;
 
 export function readCourseInput(body: Record<string, unknown>, maxSection: number): CourseInput {
   const issues: Issue[] = [];
@@ -59,7 +61,7 @@ export function readBookInput(body: Record<string, unknown>): BookInput {
   const title = readString(body, 'title', issues, { required: true, max: 100, label: '书名' });
   const author = readString(body, 'author', issues, { max: 100, label: '作者' });
   const courseName = readString(body, 'courseName', issues, { max: 100, label: '对应课程' });
-  const price = readNumber(body, 'price', issues, { required: true, min: 0, label: '售价' });
+  const price = readNumber(body, 'price', issues, { required: true, min: 0, max: MAX_BOOK_PRICE, label: '售价' });
   const condition = readEnum(body, 'condition', issues, CONDITIONS, { required: true, label: '成色' });
   const contact = readString(body, 'contact', issues, { required: true, max: 100, label: '联系方式' });
   const description = readString(body, 'description', issues, { max: 1000, label: '书况描述' });
