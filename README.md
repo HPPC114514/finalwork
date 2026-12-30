@@ -91,8 +91,16 @@ curl 'http://127.0.0.1:8787/api/classrooms?weekday=1&startSection=1&endSection=2
 | `npm run preview:cf` | 构建前端并在本地用 `wrangler dev` 预览同域运行效果 |
 | `npm run build:cf` | 依次运行类型检查、前端构建和 `scripts/prepare-wrangler.mjs` |
 | `npm run worker:deploy:dry` | 构建前端并执行 Worker 打包预检查（不实际部署） |
+| `npm run worker:deploy` | 使用 `scripts/wrangler-run.mjs` 校验真实资源 ID 后部署 Worker |
+| `npm run worker:deploy:cf` | 先执行远端 D1 迁移（按绑定 `DB`），再部署 Worker |
+| `npm run worker:migrate:remote` | 按绑定 `DB` 对远端 D1 执行迁移 |
+| `npm run worker:secret:admin` | 通过 CLI 写入线上运行时 Secret `ADMIN_SECRET` |
+| `npm run worker:tail` | 实时查看线上 Worker 日志 |
+| `npm run worker:rollback` | 回滚到上一个已发布的 Worker 版本 |
+| `npm run verify:deploy -- <URL>` | 对线上站点执行 7 项只读健康检查 |
 | `npm run worker:types` | 调整绑定后重新生成 `worker/worker-configuration.d.ts` |
 | `npm test` | 运行前端规则测试 |
+| `npm run test:deploy` | 运行部署辅助脚本单元测试 |
 | `npm run test:ui` | 运行 Playwright 界面测试（需先启动本地 Worker 和前端，并安装 Google Chrome） |
 
 `npm run test:ui` 会注册测试账号，请使用独立测试数据库。
@@ -110,7 +118,7 @@ curl 'http://127.0.0.1:8787/api/classrooms?weekday=1&startSection=1&endSection=2
 | `BUCKET` | R2 存储桶 | 桶名默认 `finalwork-assets`；单文件上传上限 2 MiB，支持 JPEG/PNG/WebP |
 | `[assets]` | 静态资源 | 托管 `frontend/dist`，开启 `single-page-application` 回退，`run_worker_first = ["/api/*"]` |
 | `[observability]` | 日志与追踪 | 已开启 `logs` 与 `traces`，输出结构化 JSON 日志 |
-| `ADMIN_SECRET` | 运行时 Secret（可选） | 启用 `/admin` 管理员后台的登录密钥；线上在 Cloudflare 控制台配置为 Secret，本地开发写入 `.dev.vars` |
+| `ADMIN_SECRET` | 运行时 Secret（可选） | 启用 `/admin` 管理员后台的登录密钥；线上在 **Settings → Variables and Secrets** 配置为 Secret，本地参考 [.dev.vars.example](.dev.vars.example) 写入 `.dev.vars` |
 
 调整 `wrangler.toml` 中的绑定后，执行 `npm run worker:types` 并提交更新后的 `worker/worker-configuration.d.ts`。请勿将个人账号的真实资源 ID 提交到仓库。
 
@@ -180,7 +188,7 @@ Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
 
-接着在 **Variables and secrets**（构建变量）中添加以下变量（说明与上文“配置与参数”一致）：
+接着在 **Settings** → **Build** → **Build variables and secrets**（构建变量）中添加以下变量：
 
 | 变量名 | 是否必填 | 说明 |
 |---|---|---|
@@ -191,11 +199,23 @@ Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。
 | `WORKER_NAME` | 可选 | Worker 名称，默认 `finalwork` |
 | `NODE_VERSION` | 可选 | 构建环境未自动读取 [.nvmrc](.nvmrc) 时设为 `22.14.0` |
 
-如果构建环境没有自动匹配 Node.js 版本，可以额外添加 `NODE_VERSION=22.14.0`。如需启用 `/admin` 管理后台，在同一页面以 **Secret** 类型添加 `ADMIN_SECRET`（未配置时后台接口会返回 `503`）。保存并触发构建部署。`npm run build:cf` 会由 Cloudflare 托管执行类型检查、前端构建和 [scripts/prepare-wrangler.mjs](scripts/prepare-wrangler.mjs)，自动将构建变量注入 `wrangler.toml`；如果仍残留占位 ID，构建会报错并中止。
+> [!WARNING]
+> **Build variables and secrets 仅在 CI 构建阶段有效，不会暴露给 Worker 运行时。**
+> 如需启用 `/admin` 管理后台，请在部署后打开 **Workers & Pages** → `finalwork` → **Settings** → **Variables and Secrets**（运行时配置），以 **Secret** 类型添加 `ADMIN_SECRET`。填到构建变量里会导致后台接口返回 `503`。
+
+保存并触发构建部署。`npm run build:cf` 会执行类型检查、前端构建和 [scripts/prepare-wrangler.mjs](scripts/prepare-wrangler.mjs)，校验变量格式后写入 `wrangler.toml`；如果缺少必填变量或格式不正确，构建会报错并中止。
+
+如需通过本地 Wrangler CLI 部署、自动执行远端 D1 迁移、接入外部 CI 或了解回滚限制，见 [docs/deployment.md](docs/deployment.md)。
 
 ### 步骤 5：验证线上站点
 
-部署完成后，在浏览器打开控制台生成的 Worker 域名（格式如 `https://finalwork.<你的子域>.workers.dev`），核对以下项目：
+部署完成后，在浏览器打开控制台生成的 Worker 域名（格式如 `https://finalwork.<你的子域>.workers.dev`），或直接运行只读验收脚本：
+
+```bash
+npm run verify:deploy -- https://finalwork.<你的子域>.workers.dev
+```
+
+也可以手动核对以下项目：
 
 - 页面能正常加载课程表、自习室和二手书示例数据，刷新子路由不出现 `404`。
 - 直接访问 `/api/auth/me` 和 `/api/config`，返回 HTTP `200` 且 `error` 为 `null`；未登录时 `/api/auth/me` 的 `data.isDemo` 为 `true`。
@@ -206,7 +226,8 @@ Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。
 
 | 现象或报错 | 原因 | 处理方式 |
 |---|---|---|
-| `[prepare-wrangler] 错误：检测到占位资源 ID` | 构建变量缺少 `D1_DATABASE_ID` 或 `KV_NAMESPACE_ID` | 在 **Settings** → **Build** → **Variables and secrets** 补齐必填变量后重新构建 |
+| `[prepare-wrangler] 错误：检测到占位资源 ID` | 构建变量缺少 `D1_DATABASE_ID` 或 `KV_NAMESPACE_ID` | 在 **Settings** → **Build** → **Build variables and secrets** 补齐必填变量后重新构建 |
+| `/admin` 登录返回 `503`（`ADMIN_NOT_CONFIGURED`） | `ADMIN_SECRET` 未配置，或误填到构建变量 | 在 **Settings** → **Variables and Secrets** 以 **Secret** 类型添加 `ADMIN_SECRET` |
 | 接口返回 `500`（`DEMO_ACCOUNT_MISSING`） | 远端 D1 尚未初始化数据表 | 按步骤 3 在 D1 **Console** 粘贴执行 `worker/migrations/0001_init.sql` |
 | 控制台无法创建 R2 存储桶 | Cloudflare 账号尚未开通 R2 | 先在 **R2 Object Storage** 按提示开通，再创建存储桶 |
 | 构建报 Node.js 版本与 Wrangler 不兼容 | 构建环境未采用 `22.14.0` | 在构建变量中添加 `NODE_VERSION=22.14.0` 后重新部署 |
@@ -217,6 +238,7 @@ Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。
 |---|---|
 | [AGENTS.md](AGENTS.md) | 项目规则、协作约束与 Git 工作流 |
 | [docs/tech-stack.md](docs/tech-stack.md) | 技术栈与 Cloudflare 存储分工 |
+| [docs/deployment.md](docs/deployment.md) | Cloudflare Workers 部署流程（Workers Builds、CLI、外部 CI、验收与回滚） |
 | [docs/common.md](docs/common.md) | 公共基础功能、账号会话与数据隔离边界 |
 | [docs/interactions.md](docs/interactions.md) | 通用交互规则与边界场景 |
 | [docs/schedule.md](docs/schedule.md) | 课程表模块功能与字段说明 |

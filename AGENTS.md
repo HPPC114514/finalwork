@@ -12,6 +12,7 @@
 | [docs/classroom.md](docs/classroom.md) | 自习室查询模块功能说明（必做与加分） |
 | [docs/books.md](docs/books.md) | 二手书信息板模块功能说明（必做与加分） |
 | [docs/admin.md](docs/admin.md) | 管理员后台与 `ADMIN_SECRET` 鉴权说明 |
+| [docs/deployment.md](docs/deployment.md) | Cloudflare Workers 部署流程（Workers Builds、CLI、外部 CI、验收与回滚） |
 | [docs/interactions.md](docs/interactions.md) | 通用交互规则与边界场景 |
 | [docs/team.md](docs/team.md) | 四人团队分工与协作约定（组长/后端、前端、答辩/部署、测试/bug，以 GitHub 用户名标识） |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | 前后端实现计划（阶段划分、目录结构、接口契约、验收标准） |

@@ -1,5 +1,6 @@
 name = "finalwork"
 main = "worker/src/index.ts"
+# wrangler@4.170.0 内置 workerd@1.20261129.1；compatibility_date >= 2026-08-04 默认启用 nodejs_compat
 compatibility_date = "2026-12-01"
 
 # 前端 SPA 静态资源托管（Cloudflare Workers Static Assets）
@@ -9,14 +10,23 @@ directory = "frontend/dist"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# 以下绑定 ID 为本地开发占位值。
-# 使用 Cloudflare Workers Builds（Git 集成）部署时，请在 Cloudflare 后台
-# Settings -> Build -> Variables and secrets 配置构建变量：
-#   D1_DATABASE_ID   （必填，对应 wrangler d1 create finalwork 生成的 UUID）
-#   KV_NAMESPACE_ID  （必填，对应 wrangler kv namespace create CONFIG 生成的 ID）
-#   D1_DATABASE_NAME （可选，默认 finalwork）
-#   R2_BUCKET_NAME   （可选，默认 finalwork-assets）
-# 构建命令 npm run build:cf 会调用 scripts/prepare-wrangler.mjs 自动注入真实 ID，避免将账号资源 ID 硬编码提交到仓库。
+# 以下绑定 ID 为本地开发占位值，请勿将真实账号资源 ID 提交到仓库。
+#
+# 1. 构建变量（仅 CI 构建阶段有效，不会暴露给 Worker 运行时）：
+#    Workers Builds：Settings -> Build -> Build variables and secrets
+#      D1_DATABASE_ID   （必填，对应 D1 数据库 UUID）
+#      KV_NAMESPACE_ID  （必填，对应 KV 命名空间 ID）
+#      D1_DATABASE_NAME （可选，默认 finalwork）
+#      R2_BUCKET_NAME   （可选，默认 finalwork-assets）
+#      WORKER_NAME      （可选，默认 finalwork）
+#      NODE_VERSION     （可选，建议 22.14.0）
+#    构建命令 npm run build:cf 会调用 scripts/prepare-wrangler.mjs 注入上述变量：
+#    CI 环境原地写入 wrangler.toml，本地环境生成已忽略的 wrangler.deploy.toml。
+#
+# 2. 运行时 Secret（Worker 运行时通过 env 读取，不要放到构建变量里）：
+#    线上：Settings -> Variables and Secrets（选择 Secret 类型）添加 ADMIN_SECRET，
+#         或使用 npm run worker:secret:admin 写入。
+#    本地：参考 .dev.vars.example 创建 .dev.vars（已加入 .gitignore）。
 
 [[d1_databases]]
 binding = "DB"
@@ -38,6 +48,9 @@ enabled = true
 
 [observability.logs]
 enabled = true
+head_sampling_rate = 1
+invocation_logs = true
 
 [observability.traces]
 enabled = true
+head_sampling_rate = 1

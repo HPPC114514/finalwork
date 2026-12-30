@@ -3,12 +3,30 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+
+function parseRootDir(argv) {
+  const index = argv.indexOf('--root');
+  if (index !== -1) {
+    const value = argv[index + 1];
+    if (!value) {
+      console.error('[prepare-wrangler] 错误：--root 参数缺少目录路径');
+      process.exit(1);
+    }
+    return path.resolve(value);
+  }
+  return path.resolve(__dirname, '..');
+}
+
+const rootDir = parseRootDir(process.argv.slice(2));
 const sourcePath = path.join(rootDir, 'wrangler.toml');
 const localDeployPath = path.join(rootDir, 'wrangler.deploy.toml');
 
 const D1_PLACEHOLDER = '00000000-0000-0000-0000-000000000000';
 const KV_PLACEHOLDER = '00000000000000000000000000000000';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KV_ID_RE = /^[0-9a-f]{32}$/i;
+const WORKER_NAME_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const R2_BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
 const getEnv = (name) => {
   const value = process.env[name]?.trim();
@@ -20,6 +38,26 @@ const d1DatabaseName = getEnv('D1_DATABASE_NAME');
 const kvNamespaceId = getEnv('KV_NAMESPACE_ID');
 const r2BucketName = getEnv('R2_BUCKET_NAME');
 const workerName = getEnv('WORKER_NAME');
+
+const validationErrors = [];
+if (d1DatabaseId && (!UUID_RE.test(d1DatabaseId) || d1DatabaseId.toLowerCase() === D1_PLACEHOLDER)) {
+  validationErrors.push('D1_DATABASE_ID 必须是有效的 D1 数据库 UUID，且不能是全 0 占位值');
+}
+if (kvNamespaceId && (!KV_ID_RE.test(kvNamespaceId) || kvNamespaceId.toLowerCase() === KV_PLACEHOLDER)) {
+  validationErrors.push('KV_NAMESPACE_ID 必须是 32 位十六进制字符串，且不能是全 0 占位值');
+}
+if (workerName && !WORKER_NAME_RE.test(workerName)) {
+  validationErrors.push('WORKER_NAME 只能包含小写字母、数字和短横线，且须以字母或数字开头（1～63 个字符）');
+}
+if (r2BucketName && !R2_BUCKET_RE.test(r2BucketName)) {
+  validationErrors.push('R2_BUCKET_NAME 只能包含小写字母、数字和短横线，且首尾须为字母或数字（3～63 个字符）');
+}
+if (validationErrors.length > 0) {
+  for (const message of validationErrors) {
+    console.error(`[prepare-wrangler] 错误：${message}`);
+  }
+  process.exit(1);
+}
 
 const hasAnyOverride = Boolean(
   d1DatabaseId || d1DatabaseName || kvNamespaceId || r2BucketName || workerName,
@@ -130,7 +168,7 @@ if (updatedContent.includes(KV_PLACEHOLDER)) missingVars.push('KV_NAMESPACE_ID')
 if (isCI) {
   if (missingVars.length > 0) {
     console.error(
-      `[prepare-wrangler] 错误：检测到占位资源 ID，请在 Cloudflare Workers Builds 后台（Settings -> Build -> Variables and secrets）配置以下构建变量：${missingVars.join(', ')}`,
+      `[prepare-wrangler] 错误：检测到占位资源 ID，请在 Cloudflare Workers Builds 后台（Settings -> Build -> Build variables and secrets）配置以下构建变量：${missingVars.join(', ')}`,
     );
     process.exit(1);
   }
@@ -139,9 +177,15 @@ if (isCI) {
     `[prepare-wrangler] 已将构建变量注入 wrangler.toml：${injectedVars.join(', ')}`,
   );
 } else if (hasAnyOverride) {
+  if (missingVars.length > 0) {
+    console.error(
+      `[prepare-wrangler] 错误：本地生成部署配置时仍缺少必填变量：${missingVars.join(', ')}。请补齐后重新运行 npm run build:cf，未生成 wrangler.deploy.toml。`,
+    );
+    process.exit(1);
+  }
   fs.writeFileSync(localDeployPath, updatedContent, 'utf8');
   console.log(
-    `[prepare-wrangler] 已生成 wrangler.deploy.toml（未修改 wrangler.toml），已注入变量：${injectedVars.join(', ')}。可使用 npx wrangler deploy -c wrangler.deploy.toml 部署。`,
+    `[prepare-wrangler] 已生成 wrangler.deploy.toml（未修改 wrangler.toml），已注入变量：${injectedVars.join(', ')}。后续 npm run worker:migrate:remote 与 npm run worker:deploy 会自动使用该文件。`,
   );
 } else {
   console.log(

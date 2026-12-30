@@ -1,0 +1,5 @@
+# 本地开发（npm run dev:worker）运行时 Secret 示例。
+# 复制本文件为 .dev.vars（已加入 .gitignore）并填入本地测试密钥。
+# 线上环境请在 Cloudflare 控制台 Settings -> Variables and Secrets（Secret 类型）配置，
+# 或运行 npm run worker:secret:admin 写入，切勿提交真实密钥。
+ADMIN_SECRET="replace-with-local-admin-secret"

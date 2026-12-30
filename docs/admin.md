@@ -6,8 +6,8 @@
 
 - 前端路由为 `/admin`；在应用内“设置”弹窗底部点击“管理后台”也可进入。
 - 后端通过运行时 Secret `ADMIN_SECRET` 控制访问，未配置时 `/api/admin/*` 受保护接口返回 HTTP `503`（`ADMIN_NOT_CONFIGURED`）。
-- 线上配置：在 Cloudflare 控制台 **Workers & Pages** → `finalwork` → **Settings** → **Variables and secrets** 中添加类型为 **Secret** 的 `ADMIN_SECRET`（不要提交到代码仓库）。
-- 本地开发：在仓库根目录创建 `.dev.vars`（已被 `.gitignore` 忽略），写入 `ADMIN_SECRET=<自定义密钥>` 后启动 `npm run dev:worker`。
+- 线上配置：在 Cloudflare 控制台 **Workers & Pages** → `finalwork` → **Settings** → **Variables and Secrets** 中添加类型为 **Secret** 的 `ADMIN_SECRET`，也可运行 `npm run worker:secret:admin` 写入。不要误填到 **Settings** → **Build** → **Build variables and secrets**（构建期变量不会暴露给 Worker 运行时），也不要提交到代码仓库。
+- 本地开发：复制根目录 [.dev.vars.example](../.dev.vars.example) 为 `.dev.vars`（已被 `.gitignore` 忽略），填入 `ADMIN_SECRET=<自定义密钥>` 后启动 `npm run dev:worker`。
 
 ## 鉴权与会话机制
 

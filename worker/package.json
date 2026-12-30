@@ -6,8 +6,8 @@
     "dev": "node -e \"require('node:fs').mkdirSync('../frontend/dist', { recursive: true })\" && wrangler dev -c ../wrangler.toml",
     "typecheck": "tsc -p tsconfig.json",
     "types": "wrangler types worker-configuration.d.ts -c ../wrangler.toml",
-    "db:migrate:local": "wrangler d1 migrations apply finalwork --local -c ../wrangler.toml",
-    "db:migrate:remote": "wrangler d1 migrations apply finalwork --remote -c ../wrangler.toml",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local -c ../wrangler.toml",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote -c ../wrangler.toml",
     "deploy:dry": "wrangler deploy --dry-run -c ../wrangler.toml",
     "deploy": "wrangler deploy -c ../wrangler.toml"
   },
