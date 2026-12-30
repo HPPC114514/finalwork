@@ -13,8 +13,6 @@
 
 [功能概览](#功能概览) | [本地开发与构建](#本地开发与构建) | [配置与参数](#配置与参数) | [部署到 Cloudflare Workers](#部署到-cloudflare-workers) | [文档索引](#文档索引)
 
-在线演示：待补充部署链接（`https://finalwork.<你的子域>.workers.dev`）
-
 </div>
 
 ## 功能概览
