@@ -273,7 +273,7 @@ header h1 {
   display: grid;
   position: relative;
   grid-template-columns: 74px repeat(7, minmax(0, 1fr));
-  grid-template-rows: 66px repeat(11, 70px);
+  grid-template-rows: 66px repeat(var(--sections, 12), 70px);
   overflow: hidden;
   text-align: center;
 }
@@ -734,7 +734,7 @@ dialog .cover:has(img) {
 @media (max-width: 825px) {
   .calendar {
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    grid-template-rows: 58px repeat(11, 61px);
+    grid-template-rows: 58px repeat(var(--sections, 12), 61px);
   }
   .corner,
   .cell:not(.selected),

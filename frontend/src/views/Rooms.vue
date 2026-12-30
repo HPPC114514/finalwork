@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Star, Plug, LayoutGrid, List } from "@lucide/vue";
-import { days, buildings, periods, end, status, minutes } from "../models/data";
+import { days, periods, end } from "../models/data";
 import { useRooms } from "../viewmodels/rooms";
 import Filters from "../components/Filters.vue";
 import Modal from "../components/Modal.vue";
@@ -15,6 +15,12 @@ const {
   list,
   groups,
   invalid,
+  sections,
+  show,
+  buildings,
+  loading,
+  failure,
+  retry,
 } = useRooms();
 </script>
 <template>
@@ -89,6 +95,10 @@ const {
     </div>
   </div>
   <em v-if="invalid">请填写完整时段，结束时间须晚于开始时间。</em>
+  <p v-else-if="loading">正在查询教室…</p>
+  <p v-else-if="failure">
+    {{ failure }} <button @click="retry++">重试</button>
+  </p>
   <div class="empty" v-else-if="!list.length">
     没有匹配的教室
     <button class="link" @click="f = defaults()">重置筛选</button>
@@ -107,16 +117,16 @@ const {
           v-for="r in items"
           :class="['room panel', matrix ? state(r) : '']"
         >
-          <button class="roomInfo" @click="detail = r">
-            <b>{{ matrix ? r.id.slice(-3) : r.id }}</b
-            ><span class="tag" :class="state(r)">{{ state(r) }}</span>
+          <button class="roomInfo" @click="show(r)">
+            <b>{{
+              matrix ? r.roomNumber : r.buildingName + " " + r.roomNumber
+            }}</b><span class="tag" :class="state(r)">{{ state(r) }}</span>
             <span v-if="!matrix"
-              >{{ r.floor }} 层 · {{ r.seats }} 座 · {{ r.open }}:00–{{
-                r.close
-              }}:00</span
+              >{{ r.floor }} 层 · {{ r.capacity }} 座 · {{ r.openTime }}</span
             ><span v-if="!matrix"
-              >距宿舍 {{ r.dorm }} m · 距图书馆 {{ r.library }} m</span
-            ><Plug v-if="r.power" /><span v-else-if="!matrix">无插座</span>
+              >距宿舍 {{ r.distanceDorm }} m · 距图书馆
+              {{ r.distanceLibrary }} m</span
+            ><Plug v-if="r.hasSocket" /><span v-else-if="!matrix">无插座</span>
           </button>
           <button aria-label="收藏教室" @click="toggle(r)">
             <Star :class="{ gold: fav(r) }" />
@@ -124,22 +134,22 @@ const {
         </article>
       </div></section
   ></template>
-  <Modal v-if="detail" :title="detail.id" @close="detail = undefined"
+  <Modal
+    v-if="detail"
+    :title="detail.buildingName + ' ' + detail.roomNumber"
+    @close="detail = undefined"
     ><p>
-      {{ detail.floor }} 层 · {{ detail.seats }} 座 · {{ detail.open }}:00–{{
-        detail.close
-      }}:00 · {{ detail.power ? "有" : "无" }}插座
+      {{ detail.floor }} 层 · {{ detail.capacity }} 座 · {{ detail.openTime }} ·
+      {{ detail.hasSocket ? "有" : "无" }}插座
     </p>
-    <p>距宿舍 {{ detail.dorm }} m · 距图书馆 {{ detail.library }} m</p>
+    <p>
+      距宿舍 {{ detail.distanceDorm }} m · 距图书馆
+      {{ detail.distanceLibrary }} m
+    </p>
     <h3 class="my-4">{{ days[f.day - 1] }}全天占用</h3>
     <div class="grid grid-cols-3 gap-2">
-      <div
-        v-for="(p, i) in periods"
-        class="tag"
-        :class="status(detail, f.day, minutes(p), minutes(end(i + 1)))"
-      >
-        第 {{ i + 1 }} 节 ·
-        {{ status(detail, f.day, minutes(p), minutes(end(i + 1)))
+      <div v-for="(p, i) in periods" class="tag" :class="sections[i]">
+        第 {{ i + 1 }} 节 · {{ sections[i]
         }}<small>{{ p }}–{{ end(i + 1) }}</small>
       </div>
     </div></Modal
