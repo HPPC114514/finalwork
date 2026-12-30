@@ -1,3 +1,4 @@
+import { registerAdminRoutes } from './handlers/admin';
 import { registerAuthRoutes } from './handlers/auth';
 import { registerBackupRoutes } from './handlers/backup';
 import { registerBookRoutes } from './handlers/books';
@@ -13,6 +14,7 @@ import { createRouter } from './lib/router';
 
 const router = createRouter();
 registerAuthRoutes(router);
+registerAdminRoutes(router);
 registerCourseRoutes(router);
 registerBookRoutes(router);
 registerClassroomRoutes(router);
