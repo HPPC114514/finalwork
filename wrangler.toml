@@ -11,21 +11,24 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
 # 以下绑定 ID 为本地开发占位值，请勿将真实账号资源 ID 提交到仓库。
+# D1、KV、R2 三个存储资源均需提前在 Cloudflare 账号中创建，且不要在控制台
+# Settings -> Bindings 手动修改绑定（每次 wrangler deploy 会按本文件覆盖）。
 #
 # 1. 构建变量（仅 CI 构建阶段有效，不会暴露给 Worker 运行时）：
 #    Workers Builds：Settings -> Build -> Build variables and secrets
 #      D1_DATABASE_ID   （必填，对应 D1 数据库 UUID）
 #      KV_NAMESPACE_ID  （必填，对应 KV 命名空间 ID）
+#      R2_BUCKET_NAME   （可选，默认 finalwork-assets；R2 按账号内桶名绑定无 ID 字段，
+#                         按默认名建桶即可免填，仅自定义桶名时填写）
 #      D1_DATABASE_NAME （可选，默认 finalwork）
-#      R2_BUCKET_NAME   （可选，默认 finalwork-assets）
 #      WORKER_NAME      （可选，默认 finalwork）
 #      NODE_VERSION     （可选，建议 22.14.0）
 #    构建命令 npm run build:cf 会调用 scripts/prepare-wrangler.mjs 注入上述变量：
 #    CI 环境原地写入 wrangler.toml，本地环境生成已忽略的 wrangler.deploy.toml。
 #
 # 2. 运行时 Secret（Worker 运行时通过 env 读取，不要放到构建变量里）：
-#    线上：Settings -> Variables and Secrets（选择 Secret 类型）添加 ADMIN_SECRET，
-#         或使用 npm run worker:secret:admin 写入。
+#    线上：Settings -> Variables and Secrets（选择 Secret 类型）添加 ADMIN_SECRET
+#         （启用 /admin 时必填），或使用 npm run worker:secret:admin 写入。
 #    本地：参考 .dev.vars.example 创建 .dev.vars（已加入 .gitignore）。
 
 [[d1_databases]]

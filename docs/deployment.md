@@ -36,6 +36,27 @@ flowchart LR
 
 仓库内 `wrangler.toml` 的 D1 和 KV 资源 ID 均为全 0 占位值。真实资源 ID 通过环境变量注入，不要提交到 Git 仓库。
 
+### 必须准备的资源与变量总览
+
+下表列出部署前必须提前创建的资源，以及各变量是否必填、应该填到哪里：
+
+| 项目 | 提前创建资源 | 对应变量或密钥 | 是否必填 | 配置位置 |
+|---|---|---|---|---|
+| D1 数据库（默认名 `finalwork`） | **必须创建**，并执行建表迁移 | `D1_DATABASE_ID`（UUID） | **必填** | `Settings → Build → Build variables and secrets` |
+| D1 数据库名覆盖 | 同上 | `D1_DATABASE_NAME`（默认 `finalwork`） | 可选（改库名时填） | `Settings → Build → Build variables and secrets` |
+| KV 命名空间（默认名 `CONFIG`） | **必须创建** | `KV_NAMESPACE_ID`（32 位十六进制） | **必填** | `Settings → Build → Build variables and secrets` |
+| R2 存储桶（默认名 `finalwork-assets`） | **必须开通并创建** | `R2_BUCKET_NAME`（默认 `finalwork-assets`） | 可选（改桶名时填） | `Settings → Build → Build variables and secrets` |
+| Worker 名称覆盖 | 无需 | `WORKER_NAME`（默认 `finalwork`） | 可选 | `Settings → Build → Build variables and secrets` |
+| 构建期 Node.js 版本 | 无需 | `NODE_VERSION`（建议 `22.14.0`） | 可选 | `Settings → Build → Build variables and secrets` |
+| 管理员后台密钥 | 无需 | `ADMIN_SECRET` | 启用 `/admin` 时**必填**，否则可选 | `Settings → Variables and Secrets`（运行时，**Secret** 类型）或 `npm run worker:secret:admin` |
+
+> [!IMPORTANT]
+> **R2 为什么没有 ID 变量？**
+> R2 按账号内唯一的 `bucket_name` 绑定，没有 UUID 或 32 位 ID 字段。只要你提前开通 R2 并建好同名存储桶 `finalwork-assets`，`wrangler deploy` 会直接绑定，不用填变量。只有使用自定义桶名时，才需要填可选变量 `R2_BUCKET_NAME`。如果桶尚未创建，部署时会因找不到桶名而报错。
+>
+> **不要在控制台 `Settings → Bindings` 手动绑定。**
+> `wrangler.toml` 是绑定的唯一配置源。每次执行 `wrangler deploy`，Wrangler 都会按 `wrangler.toml` 的声明覆盖控制台里的手动修改。
+
 ## 方式一：Cloudflare Workers Builds（推荐）
 
 Workers Builds 是 Cloudflare 原生的 Git 集成 CI/CD。配置分为两部分：
@@ -234,6 +255,7 @@ npm run worker:rollback
 | 接口返回 `500`（`DEMO_ACCOUNT_MISSING`） | 远端 D1 尚未执行建表迁移 | 在 D1 **Console** 执行 `0001_init.sql`，或本地运行 `npm run worker:migrate:remote` |
 | `/admin` 登录返回 `503`（`ADMIN_NOT_CONFIGURED`） | `ADMIN_SECRET` 未配置，或误填到了构建变量里 | 在 **Settings → Variables and Secrets** 以 **Secret** 类型添加 `ADMIN_SECRET`，或运行 `npm run worker:secret:admin` |
 | `worker:deploy:cf` 提示 D1 权限不足 | 构建使用的 API Token 缺少 D1 权限 | 改用 `npx wrangler deploy` 并手动迁移，或为 Token 增加 **D1: Edit** 权限 |
+| `wrangler deploy` 报 R2 存储桶不存在 | 未开通 R2、未创建 `finalwork-assets`，或自定义桶名未传入 | 先开通 R2 并建好对应存储桶；如使用自定义桶名，在构建变量中填写 `R2_BUCKET_NAME` |
 | 控制台无法创建 R2 存储桶 | 账号尚未开通 R2 服务 | 先在 **R2 Object Storage** 按提示开通，再创建存储桶 |
 | 构建报 Node.js 版本不兼容 | 构建环境未使用 Node.js `22.14.0` | 在构建变量中添加 `NODE_VERSION=22.14.0` 后重试 |
 

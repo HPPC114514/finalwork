@@ -128,11 +128,11 @@ curl 'http://127.0.0.1:8787/api/classrooms?weekday=1&startSection=1&endSection=2
 
 | 变量名 | 是否必填 | 默认值与说明 |
 |---|---|---|
-| `D1_DATABASE_ID` | 必填 | 在 Cloudflare 控制台创建的 D1 数据库 UUID |
-| `KV_NAMESPACE_ID` | 必填 | 在 Cloudflare 控制台创建的 KV Namespace ID |
-| `D1_DATABASE_NAME` | 可选 | `finalwork` |
-| `R2_BUCKET_NAME` | 可选 | `finalwork-assets` |
-| `WORKER_NAME` | 可选 | `finalwork` |
+| `D1_DATABASE_ID` | **必填** | 在 Cloudflare 控制台创建的 D1 数据库 UUID |
+| `KV_NAMESPACE_ID` | **必填** | 在 Cloudflare 控制台创建的 KV Namespace ID |
+| `D1_DATABASE_NAME` | 可选 | 默认 `finalwork`；仅自定义库名时填写 |
+| `R2_BUCKET_NAME` | 可选 | 默认 `finalwork-assets`；R2 按桶名绑定且无 ID 字段，按默认名建桶即可，无需填写；仅自定义桶名时填写 |
+| `WORKER_NAME` | 可选 | 默认 `finalwork` |
 | `NODE_VERSION` | 可选 | 构建环境未自动读取 [.nvmrc](.nvmrc) 时设为 `22.14.0` |
 
 ## 部署到 Cloudflare Workers
@@ -158,14 +158,15 @@ flowchart LR
 
 ### 步骤 2：在 Cloudflare 控制台创建存储资源
 
-Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。登录 Cloudflare 控制台后依次创建：
+**D1、KV、R2 三个资源都必须提前创建。**登录 Cloudflare 控制台后依次创建：
 
-1. **D1 数据库**：进入 **Storage & Databases** → **D1 SQL Database** → **Create**，名称填写 `finalwork`。创建完成后复制 **Database ID**（UUID）。
-2. **KV 命名空间**：进入 **Storage & Databases** → **Workers KV** → **Create a namespace**，名称填写 `CONFIG`。创建完成后复制命名空间 **ID**。
-3. **R2 存储桶**：进入 **R2 Object Storage**（首次使用先按提示开通）→ **Create bucket**，名称填写 `finalwork-assets`。
+1. **D1 数据库**（必须创建）：进入 **Storage & Databases** → **D1 SQL Database** → **Create**，名称填写 `finalwork`。创建完成后复制 **Database ID**（UUID）。
+2. **KV 命名空间**（必须创建）：进入 **Storage & Databases** → **Workers KV** → **Create a namespace**，名称填写 `CONFIG`。创建完成后复制命名空间 **ID**。
+3. **R2 存储桶**（必须开通并创建）：进入 **R2 Object Storage**（首次使用先按提示开通）→ **Create bucket**，名称填写 `finalwork-assets`。
 
 > [!IMPORTANT]
-> 如需自定义数据库名、存储桶名或 Worker 名称，可在步骤 4 通过可选构建变量覆盖。不要将个人账号的真实资源 ID 写入仓库中的 `wrangler.toml`。
+> R2 按账号内唯一的 `bucket_name` 绑定，没有 ID 字段；按默认名 `finalwork-assets` 创建即可，无需填变量。
+> 如需自定义数据库名、存储桶名或 Worker 名称，可在步骤 4 通过可选构建变量覆盖。不要将真实资源 ID 提交到仓库，也不要在控制台 **Settings → Bindings** 手动绑定（会被 `wrangler deploy` 按 `wrangler.toml` 覆盖）。
 
 ### 步骤 3：在控制台初始化 D1 数据表
 
@@ -192,16 +193,16 @@ Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。
 
 | 变量名 | 是否必填 | 说明 |
 |---|---|---|
-| `D1_DATABASE_ID` | 必填 | 步骤 2 复制的 D1 数据库 UUID |
-| `KV_NAMESPACE_ID` | 必填 | 步骤 2 复制的 KV Namespace ID |
-| `D1_DATABASE_NAME` | 可选 | D1 数据库名，默认 `finalwork` |
-| `R2_BUCKET_NAME` | 可选 | R2 存储桶名，默认 `finalwork-assets` |
+| `D1_DATABASE_ID` | **必填** | 步骤 2 复制的 D1 数据库 UUID |
+| `KV_NAMESPACE_ID` | **必填** | 步骤 2 复制的 KV Namespace ID |
+| `D1_DATABASE_NAME` | 可选 | D1 数据库名，默认 `finalwork`；仅改名时填写 |
+| `R2_BUCKET_NAME` | 可选 | R2 存储桶名，默认 `finalwork-assets`；按默认名建桶即可免填，仅改名时填写 |
 | `WORKER_NAME` | 可选 | Worker 名称，默认 `finalwork` |
 | `NODE_VERSION` | 可选 | 构建环境未自动读取 [.nvmrc](.nvmrc) 时设为 `22.14.0` |
 
 > [!WARNING]
 > **Build variables and secrets 仅在 CI 构建阶段有效，不会暴露给 Worker 运行时。**
-> 如需启用 `/admin` 管理后台，请在部署后打开 **Workers & Pages** → `finalwork` → **Settings** → **Variables and Secrets**（运行时配置），以 **Secret** 类型添加 `ADMIN_SECRET`。填到构建变量里会导致后台接口返回 `503`。
+> `ADMIN_SECRET` 为**可选（启用 `/admin` 时必填）**。如需启用管理后台，请在部署后打开 **Workers & Pages** → `finalwork` → **Settings** → **Variables and Secrets**（运行时配置），以 **Secret** 类型添加 `ADMIN_SECRET`。填到构建变量里会导致后台接口返回 `503`。
 
 保存并触发构建部署。`npm run build:cf` 会执行类型检查、前端构建和 [scripts/prepare-wrangler.mjs](scripts/prepare-wrangler.mjs)，校验变量格式后写入 `wrangler.toml`；如果缺少必填变量或格式不正确，构建会报错并中止。
 
@@ -229,6 +230,7 @@ npm run verify:deploy -- https://finalwork.<你的子域>.workers.dev
 | `[prepare-wrangler] 错误：检测到占位资源 ID` | 构建变量缺少 `D1_DATABASE_ID` 或 `KV_NAMESPACE_ID` | 在 **Settings** → **Build** → **Build variables and secrets** 补齐必填变量后重新构建 |
 | `/admin` 登录返回 `503`（`ADMIN_NOT_CONFIGURED`） | `ADMIN_SECRET` 未配置，或误填到构建变量 | 在 **Settings** → **Variables and Secrets** 以 **Secret** 类型添加 `ADMIN_SECRET` |
 | 接口返回 `500`（`DEMO_ACCOUNT_MISSING`） | 远端 D1 尚未初始化数据表 | 按步骤 3 在 D1 **Console** 粘贴执行 `worker/migrations/0001_init.sql` |
+| `wrangler deploy` 报 R2 存储桶不存在 | 未开通 R2、未创建 `finalwork-assets`，或自定义桶名未传入 | 先开通 R2 并建好对应存储桶；如使用自定义桶名，在构建变量中填写 `R2_BUCKET_NAME` |
 | 控制台无法创建 R2 存储桶 | Cloudflare 账号尚未开通 R2 | 先在 **R2 Object Storage** 按提示开通，再创建存储桶 |
 | 构建报 Node.js 版本与 Wrangler 不兼容 | 构建环境未采用 `22.14.0` | 在构建变量中添加 `NODE_VERSION=22.14.0` 后重新部署 |
 
