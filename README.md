@@ -22,12 +22,12 @@ finalwork/
 ## 当前进度
 
 - 后端（`worker/`）已完成阶段 0～5 的必做接口与数据隔离专项验证，包含账号鉴权、课程、教室与占用分布、二手书、收藏、学期配置、个人偏好、封面上传与读取、备份导出/导入/清空接口。
-- 前端（`frontend/`）已实现课程表、自习室、二手书、账号和备份的本地演示。当前使用 localStorage，尚未与 Worker 联调。模拟登录仅供试用，请勿使用真实密码。
+- 前端（`frontend/`）通过 Worker API 实现课程表、自习室、二手书、账号和备份。未登录访客共享演示账号。
 - 验证记录见 [docs/tech-stack-plan.md](docs/tech-stack-plan.md) 第 10 节。
 
 ## 页面演示与后端验证
 
-只试用页面时，安装依赖后运行 `npm run dev:frontend` 即可。页面使用当前浏览器的模拟账号与示例数据。启动 Worker 后，页面仍使用本地数据，浏览器里的账号和备份不能直接用于 Worker。
+本地运行需先执行 D1 迁移，再分别启动 Worker 和前端开发服务。旧浏览器模拟账号与备份不能直接用于 Worker。
 
 验证后端时，先按下文执行本地迁移并启动 Worker，再在另一个终端请求以下只读接口。
 
@@ -56,7 +56,7 @@ npm run dev:worker
 # 启动前端开发服务（http://127.0.0.1:5173，/api 代理到 8787）
 npm run dev:frontend
 
-# 运行规则测试，界面测试需要先启动前端并安装 Google Chrome
+# 界面测试需要启动本地 Worker 和前端并安装 Google Chrome。测试会注册账号，请使用独立测试数据库。
 npm test
 npm run test:ui
 

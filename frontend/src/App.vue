@@ -15,9 +15,15 @@ import {
   LogOut,
   CalendarRange,
 } from "@lucide/vue";
-import { api } from "./models/api";
+import { request } from "./models/api";
 import {
   user,
+  initialize,
+  ready,
+  failure,
+  generation,
+  message,
+  run,
   data,
   save,
   toast,
@@ -27,6 +33,7 @@ import {
   now,
 } from "./viewmodels/store";
 import Modal from "./components/Modal.vue";
+void initialize();
 const notice = ref<HTMLElement>();
 watch(
   toast,
@@ -45,129 +52,149 @@ async function submit() {
   }
   busy.value = true;
   try {
-    await api.login(name.value.trim(), pass.value, menu.value === "注册");
+    await request(
+      menu.value === "注册" ? "/auth/register" : "/auth/login",
+      "POST",
+      { username: name.value.trim(), password: pass.value },
+    );
+    location.reload();
   } catch (e) {
-    error.value = (e as Error).message;
+    error.value = message(e);
   } finally {
     busy.value = false;
   }
 }
+function logout() {
+  return run(async () => {
+    await request("/auth/logout", "POST");
+    location.reload();
+  });
+}
 function account() {
-  menu.value = user ? "个人账号" : "登录";
+  menu.value = user.value ? "个人账号" : "登录";
   error.value = "";
 }
 </script>
 <template>
-  <aside>
-    <div class="brand">
-      <i><GraduationCap :size="27" /></i>校园生活通
-    </div>
-    <nav>
-      <RouterLink
-        v-for="(path, i) in ['/', '/rooms', '/books']"
-        :key="path"
-        :to="path"
-        ><component :is="[CalendarDays, School, BookOpen][i]" />{{
-          ["课程表", "自习室", "二手书"][i]
-        }}</RouterLink
-      >
-    </nav>
-    <div class="mt-auto">
-      <button class="setting" @click="menu = '设置'"><Settings />设置</button>
-      <button class="account" @click="account">
-        <i><UserRound /></i
-        ><span class="truncate"
-          >{{ user || "演示账号"
-          }}<small>{{ user ? "个人账号" : "登录 / 注册" }}</small></span
-        ><ChevronRight class="ml-auto" />
-      </button>
-    </div>
-  </aside>
-  <main>
-    <header>
-      <h1>{{ $route.name }}</h1>
-      <span class="date"
-        ><CalendarRange />{{
-          now.toLocaleDateString("zh-CN", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-            weekday: "long",
-          })
-        }}</span
-      >
-      <button
-        class="icon"
-        aria-label="切换主题"
-        @click="
-          save(
-            { dark: !data.dark },
-            data.dark ? '已切换至浅色' : '已切换至深色',
-          )
-        "
-      >
-        <Sun v-if="data.dark" /><Moon v-else />
-      </button>
-      <button class="icon mobile" aria-label="设置" @click="menu = '设置'">
-        <Settings /></button
-      ><button class="icon mobile" aria-label="账号" @click="account">
-        <UserRound />
-      </button>
-    </header>
-    <RouterView v-slot="{ Component }"
-      ><KeepAlive><component :is="Component" /></KeepAlive
-    ></RouterView>
+  <main v-if="!ready" role="status">
+    {{ failure || "正在加载校园数据…"
+    }}<button class="btn" v-if="failure" @click="initialize">重试</button>
   </main>
-  <Modal v-if="menu" :title="menu" @close="menu = ''">
-    <div v-if="menu === '设置'" class="stack">
-      <h3>个人数据 · {{ user || "演示账号" }}</h3>
-      <p>仅处理当前账号的课程、书目、收藏与偏好。教室数据不受影响。</p>
-      <button class="btn" @click="backup"><Download />导出备份</button>
-      <label class="btn cursor-pointer"
-        ><Upload />导入备份<input
-          hidden
-          type="file"
-          accept=".json"
-          @change="restore($event.target as HTMLInputElement)"
-      /></label>
-      <button class="btn" @click="reset(false)">恢复示例数据</button
-      ><button class="btn danger" @click="reset(true)">清空个人数据</button>
-    </div>
-    <div v-else-if="user" class="stack">
-      <h3>{{ user }}</h3>
-      <button class="btn" @click="api.switchTo('')"><LogOut />退出登录</button>
-    </div>
-    <form v-else @submit.prevent="submit" class="stack">
-      <p>本地模拟账号，仅在此浏览器有效。请勿使用真实密码。</p>
-      <label
-        >用户名<input
-          v-model="name"
-          required
-          maxlength="32"
-          autocomplete="username"
-      /></label>
-      <label
-        >密码<input
-          type="password"
-          v-model="pass"
-          required
-          minlength="6"
-          placeholder="至少 6 位"
-      /></label>
-      <em>{{ error }}</em><button class="btn primary" :disabled="busy">
-        {{ menu }}
-      </button>
-      <button
-        type="button"
-        @click="
-          menu = menu === '登录' ? '注册' : '登录';
-          error = '';
-        "
-      >
-        {{ menu === "登录" ? "创建新账号" : "已有账号，去登录" }}
-      </button>
-    </form></Modal
-  >
+  <template v-else>
+    <aside>
+      <div class="brand">
+        <i><GraduationCap :size="27" /></i>校园生活通
+      </div>
+      <nav>
+        <RouterLink
+          v-for="(path, i) in ['/', '/rooms', '/books']"
+          :key="path"
+          :to="path"
+          ><component :is="[CalendarDays, School, BookOpen][i]" />{{
+            ["课程表", "自习室", "二手书"][i]
+          }}</RouterLink
+        >
+      </nav>
+      <div class="mt-auto">
+        <button class="setting" @click="menu = '设置'"><Settings />设置</button>
+        <button class="account" @click="account">
+          <i><UserRound /></i
+          ><span class="truncate"
+            >{{ user || "演示账号"
+            }}<small>{{ user ? "个人账号" : "登录 / 注册" }}</small></span
+          ><ChevronRight class="ml-auto" />
+        </button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <h1>{{ $route.name }}</h1>
+        <span class="date"
+          ><CalendarRange />{{
+            now.toLocaleDateString("zh-CN", {
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+              weekday: "long",
+            })
+          }}</span
+        >
+        <button
+          class="icon"
+          aria-label="切换主题"
+          @click="
+            save(
+              { dark: !data.dark },
+              data.dark ? '已切换至浅色' : '已切换至深色',
+            )
+          "
+        >
+          <Sun v-if="data.dark" /><Moon v-else />
+        </button>
+        <button class="icon mobile" aria-label="设置" @click="menu = '设置'">
+          <Settings /></button
+        ><button class="icon mobile" aria-label="账号" @click="account">
+          <UserRound />
+        </button>
+      </header>
+      <RouterView v-slot="{ Component }"
+        ><KeepAlive :key="generation"><component :is="Component" /></KeepAlive
+      ></RouterView>
+    </main>
+    <Modal v-if="menu" :title="menu" @close="menu = ''">
+      <div v-if="menu === '设置'" class="stack">
+        <h3>个人数据 · {{ user || "演示账号" }}</h3>
+        <p>仅处理当前账号的课程、书目、收藏与偏好。教室数据不受影响。</p>
+        <button class="btn" @click="backup"><Download />导出备份</button>
+        <label class="btn cursor-pointer"
+          ><Upload />导入备份<input
+            hidden
+            type="file"
+            accept=".json"
+            @change="restore($event.target as HTMLInputElement)"
+        /></label>
+        <button class="btn" @click="reset(false)">恢复示例数据</button
+        ><button class="btn danger" @click="reset(true)">清空个人数据</button>
+      </div>
+      <div v-else-if="user" class="stack">
+        <h3>{{ user }}</h3>
+        <button class="btn" @click="logout"><LogOut />退出登录</button>
+      </div>
+      <form v-else @submit.prevent="submit" class="stack">
+        <p>
+          演示账号由访客共享。注册用户名为 3～32 位字母、数字、下划线或短横线。
+        </p>
+        <label
+          >用户名<input
+            v-model="name"
+            required
+            maxlength="32"
+            autocomplete="username"
+        /></label>
+        <label
+          >密码<input
+            type="password"
+            v-model="pass"
+            required
+            minlength="8"
+            maxlength="128"
+            placeholder="至少 8 位"
+        /></label>
+        <em>{{ error }}</em><button class="btn primary" :disabled="busy">
+          {{ menu }}
+        </button>
+        <button
+          type="button"
+          @click="
+            menu = menu === '登录' ? '注册' : '登录';
+            error = '';
+          "
+        >
+          {{ menu === "登录" ? "创建新账号" : "已有账号，去登录" }}
+        </button>
+      </form></Modal
+    >
+  </template>
   <Teleport :to="'body'"
     ><div popover="manual" ref="notice" class="toast" role="status">
       {{ toast }}

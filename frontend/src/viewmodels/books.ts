@@ -1,6 +1,13 @@
 import { ref, computed } from "vue";
 import { book, uid, type Book } from "../models/data";
-import { data, save, validate, notify } from "./store";
+import {
+  request,
+  readBook,
+  bookBody,
+  favorite,
+  type BookDTO,
+} from "../models/api";
+import { data, account, run, message, save, validate, notify } from "./store";
 export function useBooks() {
   const defaults = () => ({
     q: "",
@@ -11,7 +18,12 @@ export function useBooks() {
     fav: false,
   });
   const f = ref(defaults()),
-    grid = ref(true),
+    grid = computed({
+      get: () => data.value.grid,
+      set: (grid: boolean) => {
+        void save({ grid });
+      },
+    }),
     detail = ref<Book>(),
     draft = ref<Book>(),
     errors = ref<Record<string, string>>({}),
@@ -30,12 +42,19 @@ export function useBooks() {
           x.toLowerCase().includes(v.q.trim().toLowerCase()),
         ) &&
         (!v.grade || v.grade === b.grade) &&
-        (!v.sold || v.sold === (b.sold ? "已售" : "在售")) &&
+        (!v.sold ||
+          v.sold === (b.hidden ? "已下架" : b.sold ? "已售" : "在售")) &&
         (!v.fav || b.favorite) &&
         (v.low === "" || v.low <= b.price) &&
         (v.high === "" || v.high >= b.price),
     );
   });
+  function show(b: Book) {
+    return run(async () => {
+      const row = await request<BookDTO>("/books/" + encodeURIComponent(b.id));
+      detail.value = readBook(row, account.value!.username);
+    });
+  }
   function edit(b?: Book) {
     errors.value = {};
     draft.value = b
@@ -49,6 +68,9 @@ export function useBooks() {
           grade: "九成新",
           description: "",
           cover: "",
+          coverKey: null,
+          mine: true,
+          hidden: false,
           contact: "",
           favorite: false,
           sold: false,
@@ -58,29 +80,54 @@ export function useBooks() {
   const editing = computed(() =>
     data.value.books.some((x) => x.id === draft.value?.id),
   );
-  function update(b: Book, action: "save" | "fav" | "sold" | "remove") {
+  async function update(
+    b: Book,
+    action: "save" | "fav" | "sold" | "hide" | "remove",
+  ) {
     if (action === "remove" && !confirm("确定删除这条书目？")) return;
-    const next = { ...b };
-    if (action === "fav") next.favorite = !b.favorite;
-    if (action === "sold") next.sold = !b.sold;
-    let books = data.value.books.map((x) => (x.id === b.id ? next : x));
-    if (action === "remove") books = books.filter((x) => x.id !== b.id);
-    else if (!books.includes(next)) books.unshift(next);
-    if (
-      save(
-        { books },
-        action === "fav"
-          ? next.favorite
-            ? "已收藏"
-            : "已取消收藏"
-          : action === "remove"
-            ? "已删除"
-            : "书目已保存",
-      )
-    ) {
-      draft.value = undefined;
-      detail.value = detail.value && action !== "remove" ? next : undefined;
-    }
+    const path = "/books/" + b.id;
+    const editingExisting = editing.value;
+    await run(
+      async () => {
+        let next: Book | undefined;
+        if (action === "fav") {
+          await favorite("book", b.id, b.favorite);
+          next = { ...b, favorite: !b.favorite };
+        } else if (action === "remove") {
+          await request(path, "DELETE");
+        } else {
+          const row =
+            action === "save"
+              ? await request<BookDTO>(
+                  editingExisting ? path : "/books",
+                  editingExisting ? "PUT" : "POST",
+                  bookBody(b),
+                )
+              : await request<BookDTO>(path + "/status", "PATCH", {
+                  status:
+                    action === "hide"
+                      ? "off_shelf"
+                      : b.sold || b.hidden
+                        ? "on_sale"
+                        : "sold",
+                });
+          next = readBook(row, account.value!.username);
+        }
+        const index = data.value.books.findIndex((x) => x.id === b.id);
+        if (index < 0 && next) data.value.books.unshift(next);
+        else if (index >= 0)
+          data.value.books.splice(index, 1, ...(next ? [next] : []));
+        if (detail.value?.id === b.id) detail.value = next;
+        if (draft.value?.id === b.id) draft.value = undefined;
+      },
+      action === "fav"
+        ? b.favorite
+          ? "已取消收藏"
+          : "已收藏"
+        : action === "remove"
+          ? "已删除"
+          : "书目已保存",
+    );
   }
   function submit() {
     const result = book.safeParse(draft.value);
@@ -99,7 +146,7 @@ export function useBooks() {
         !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
         file.size > 5242880
       )
-        throw Error();
+        throw Error("请选择 5 MB 以内有效的 JPG、PNG 或 WebP 图片");
       const img = await createImageBitmap(file),
         canvas = document.createElement("canvas"),
         scale = Math.min(1, 800 / Math.max(img.width, img.height));
@@ -109,9 +156,24 @@ export function useBooks() {
         .getContext("2d")!
         .drawImage(img, 0, 0, canvas.width, canvas.height);
       img.close();
-      target.cover = canvas.toDataURL("image/jpeg", 0.8);
-    } catch {
-      errors.value.cover = "请选择 5 MB 以内有效的 JPG、PNG 或 WebP 图片";
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.8),
+      );
+      if (!blob || blob.size > 2097152)
+        throw Error("图片压缩失败，请换一张图片");
+      const form = new FormData();
+      form.append("file", blob, "cover.jpg");
+      await run(async () => {
+        const uploaded = await request<{ key: string; url: string }>(
+          "/uploads",
+          "POST",
+          form,
+        );
+        target.cover = uploaded.url;
+        target.coverKey = uploaded.key;
+      });
+    } catch (e) {
+      errors.value.cover = message(e);
     } finally {
       loading.value = false;
     }
@@ -133,6 +195,7 @@ export function useBooks() {
     errors,
     list,
     edit,
+    show,
     editing,
     update,
     submit,

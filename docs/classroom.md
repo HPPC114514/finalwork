@@ -38,12 +38,12 @@
 
 ## Worker 教室查询
 
-[教室接口](../worker/src/handlers/classrooms.ts) 以节次为单位。weekday（1～7）、startSection 和 endSection 必须同时提供或全部省略。省略时 status 为 null。任意钟点区间是本地演示能力，接口没有直接接收起止钟点的参数。
+[教室接口](../worker/src/handlers/classrooms.ts) 以节次为单位。weekday（1～7）、startSection 和 endSection 必须同时提供或全部省略。省略时 status 为 null。接口没有直接接收起止钟点的参数。
 
 - 指定时段后，超出开放时间为 closed，开放但有任一节占用为 occupied，其余为 free。onlyFree 默认 true，楼层矩阵应传 false 并读取后续分页。
 - 可叠加 buildingId、hasSocket 和 q。收藏优先，其后按 sort 排序。默认 capacity 降序，distanceDorm 和 distanceLibrary 均为升序。
 - 全天分布使用教室 ID 查询，可单独指定 weekday。返回 classroom、weekday 和逐节的 sections。占用表按星期和节次查询，不区分教学周。
 
-## 前端演示版
+## 前端交互
 
-教室、距离及占用来自本地模拟数据。列表默认只看全程空闲的教室，楼层矩阵同时显示三种状态，收藏在各组内优先显示。时段超出开放时间时优先显示未开放。
+按时间查询时，前端将时段转换为重叠的节次范围，并核对教室开放时间。没有重叠节次时仅判断开放时间。列表默认只看全程空闲的教室，楼层矩阵同时显示三种状态，收藏在各组内优先显示。点击教室后读取当天逐节占用情况。

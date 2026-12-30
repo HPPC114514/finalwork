@@ -14,6 +14,7 @@ const {
   errors,
   list,
   edit,
+  show,
   editing,
   update,
   submit,
@@ -55,6 +56,7 @@ const {
         <option value="">全部状态</option>
         <option>在售</option>
         <option>已售</option>
+        <option>已下架</option>
       </select></label
     >
     <label><input type="checkbox" v-model="f.fav" />仅看已收藏</label
@@ -78,7 +80,7 @@ const {
   </div>
   <div v-else :class="grid ? 'shelf' : 'stack compactList'">
     <article class="book panel" v-for="b in list" :key="b.id">
-      <button class="bookInfo" @click="detail = b">
+      <button class="bookInfo" @click="show(b)">
         <Cover :book="b" />
         <div class="min-w-0">
           <h3 class="truncate">{{ b.name }}</h3>
@@ -86,9 +88,11 @@ const {
           <div class="flex gap-2 items-center mt-2">
             <strong>¥{{ b.price }}</strong
             ><small>{{ b.grade }}</small
-            ><span class="tag" :class="b.sold ? '未开放' : '空闲'">{{
-              b.sold ? "已售" : "在售"
-            }}</span>
+            ><span
+              class="tag"
+              :class="b.hidden || b.sold ? '未开放' : '空闲'"
+              >{{ b.hidden ? "已下架" : b.sold ? "已售" : "在售" }}</span
+            >
           </div>
         </div>
       </button>
@@ -102,7 +106,7 @@ const {
       <Cover :book="detail" />
       <h3>
         ¥{{ detail.price }} · {{ detail.grade }} ·
-        {{ detail.sold ? "已售" : "在售" }}
+        {{ detail.hidden ? "已下架" : detail.sold ? "已售" : "在售" }}
       </h3>
       <p>{{ detail.author }} · {{ detail.subject }}</p>
       <div>{{ detail.description }}</div>
@@ -110,10 +114,12 @@ const {
       <button class="btn primary" @click="copy(detail.contact)">
         <Copy />复制联系方式
       </button>
-      <div class="flex justify-between">
+      <div v-if="detail.mine" class="flex justify-between">
         <button class="link" @click="edit(detail)">编辑</button
         ><button @click="update(detail, 'sold')">
-          {{ detail.sold ? "重新上架" : "标记已售 / 下架" }}</button
+          {{ detail.sold || detail.hidden ? "重新上架" : "标记已售" }}</button
+        ><button v-if="!detail.hidden" @click="update(detail, 'hide')">
+          下架</button
         ><button class="danger" @click="update(detail, 'remove')">
           删除书目
         </button>
@@ -157,6 +163,7 @@ const {
       <label class="col-span-2"
         >封面图（可选，最大 5 MB）<input
           type="file"
+          :disabled="loading"
           accept="image/jpeg,image/png,image/webp"
           @change="upload($event.target as HTMLInputElement)"
         /><em>{{ errors.cover }}</em></label

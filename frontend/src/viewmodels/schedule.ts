@@ -1,5 +1,5 @@
 import { computed, ref, watch } from "vue";
-import { data, save, now, today, validate } from "./store";
+import { data, save, now, today, validate, run } from "./store";
 import {
   active,
   clash,
@@ -11,6 +11,13 @@ import {
   days,
   type Course,
 } from "../models/data";
+import {
+  request,
+  courseBody,
+  courses,
+  readCourse,
+  type CourseDTO,
+} from "../models/api";
 function monday(date: Date) {
   const d = new Date(date);
   d.setHours(12, 0, 0, 0);
@@ -18,30 +25,16 @@ function monday(date: Date) {
   return d;
 }
 export function useSchedule() {
-  const current = computed(() =>
-    Math.min(
-      20,
-      Math.max(
-        1,
-        data.value.week +
-          Math.round(
-            (+monday(now.value) - +monday(new Date(data.value.anchor))) /
-              604800000,
-          ),
-      ),
-    ),
-  );
+  const current = computed(() => data.value.week);
   const week = ref(current.value),
     day = ref(today.value),
     setting = ref(0);
   watch(current, (w) => (week.value = w));
-  watch(
-    () => data.value.anchor,
-    () => (week.value = current.value),
-  );
-  function setWeek() {
-    if (save({ week: setting.value, anchor: new Date().toISOString() }))
+  async function setWeek() {
+    if (await save({ week: setting.value })) {
+      week.value = current.value;
       setting.value = 0;
+    }
   }
   const dates = computed(() =>
     days.map((_, i) => {
@@ -94,19 +87,23 @@ export function useSchedule() {
           place: "",
           day: day.value,
           start: 1,
-          stop: 2,
+          stop: Math.min(2, periods.length),
           from: 1,
           to: 20,
           rule: "每周",
         };
   }
-  function submit(remove = false) {
+  async function submit(remove = false) {
     const result = course.safeParse(draft.value);
     errors.value = validate(result);
     if (!remove && !result.success) return;
-    let list = data.value.courses.filter((x) => x.id !== draft.value!.id);
+    const id = draft.value!.id;
+    const updating = editing.value;
+    const list = data.value.courses.filter((x) => x.id !== id);
+    let removed: Course[] = [];
     if (remove) {
       if (!confirm("确定删除这门课程？")) return;
+      removed = [draft.value!];
     } else if (result.success) {
       const conflicts = list.filter((x) => clash(result.data, x));
       if (
@@ -134,10 +131,33 @@ export function useSchedule() {
         )
       )
         return;
-      list = list.filter((x) => !conflicts.includes(x));
-      list.push(result.data);
+      removed = conflicts;
     }
-    if (save({ courses: list }, remove ? "课程已删除" : "课程已保存"))
+
+    if (
+      await run(
+        async () => {
+          if (!remove && result.success) {
+            const row = await request<CourseDTO>(
+              updating ? "/courses/" + id : "/courses",
+              updating ? "PUT" : "POST",
+              courseBody(result.data),
+            );
+            list.push(readCourse(row));
+          }
+          try {
+            for (const c of removed)
+              await request("/courses/" + c.id, "DELETE");
+            data.value.courses = list.filter((c) => !removed.includes(c));
+          } catch {
+            draft.value = undefined;
+            data.value.courses = await courses();
+            throw Error("删除未全部完成，已刷新课表，请核对冲突课程");
+          }
+        },
+        remove ? "课程已删除" : "课程已保存",
+      )
+    )
       draft.value = undefined;
   }
   function color(s: string) {
