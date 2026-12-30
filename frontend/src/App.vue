@@ -28,6 +28,7 @@ import {
   data,
   save,
   toast,
+  toastSeq,
   backup,
   restore,
   reset,
@@ -37,8 +38,17 @@ import Modal from "./components/Modal.vue";
 void initialize();
 const notice = ref<HTMLElement>();
 watch(
-  toast,
-  (v) => (v ? notice.value?.showPopover() : notice.value?.hidePopover()),
+  [toast, toastSeq],
+  ([v]) => {
+    const el = notice.value;
+    if (!el) return;
+    if (v) {
+      if (el.matches(":popover-open")) el.hidePopover();
+      el.showPopover();
+    } else if (el.matches(":popover-open")) {
+      el.hidePopover();
+    }
+  },
   { flush: "post" },
 );
 const menu = ref(""),

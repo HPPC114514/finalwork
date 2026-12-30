@@ -40,12 +40,19 @@ export function registerAuthRoutes(router: Router): void {
     const salt = randomHex(16);
     const hash = await hashPassword(password as string, salt);
     const id = crypto.randomUUID();
-    await env.DB.prepare(
-      `INSERT INTO users (id, username, password_hash, password_salt, is_demo, seeded, created_at)
-       VALUES (?, ?, ?, ?, 0, 0, ?)`,
-    )
-      .bind(id, username, hash, salt, new Date().toISOString())
-      .run();
+    try {
+      await env.DB.prepare(
+        `INSERT INTO users (id, username, password_hash, password_salt, is_demo, seeded, created_at)
+         VALUES (?, ?, ?, ?, 0, 0, ?)`,
+      )
+        .bind(id, username, hash, salt, new Date().toISOString())
+        .run();
+    } catch (error) {
+      if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
+        throw new ApiError(409, 'CONFLICT', '用户名已被占用');
+      }
+      throw error;
+    }
 
     const token = await createSession(env, id);
     return ok({ id, username, isDemo: false }, 201, { 'set-cookie': sessionCookie(token, url) });

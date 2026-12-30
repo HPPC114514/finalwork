@@ -84,7 +84,7 @@ const {
         <Cover :book="b" />
         <div class="min-w-0">
           <h3 class="truncate">{{ b.name }}</h3>
-          <p class="truncate">{{ b.author }} · {{ b.subject }}</p>
+          <p class="truncate">{{ [b.author, b.subject].filter(Boolean).join(" · ") }}</p>
           <div class="flex gap-2 items-center mt-2">
             <strong>¥{{ b.price }}</strong
             ><small>{{ b.grade }}</small
@@ -108,7 +108,7 @@ const {
         ¥{{ detail.price }} · {{ detail.grade }} ·
         {{ detail.hidden ? "已下架" : detail.sold ? "已售" : "在售" }}
       </h3>
-      <p>{{ detail.author }} · {{ detail.subject }}</p>
+      <p>{{ [detail.author, detail.subject].filter(Boolean).join(" · ") }}</p>
       <div>{{ detail.description }}</div>
       <p>联系方式　{{ detail.contact }}</p>
       <button class="btn primary" @click="copy(detail.contact)">
@@ -168,7 +168,14 @@ const {
           @change="upload($event.target as HTMLInputElement)"
         /><em>{{ errors.cover }}</em></label
       >
-      <button v-if="draft.cover" type="button" @click="draft.cover = ''">
+      <button
+        v-if="draft.cover"
+        type="button"
+        @click="
+          draft.cover = '';
+          draft.coverKey = null;
+        "
+      >
         <img class="h-12" :src="draft.cover" />移除图片
       </button>
       <button class="btn primary col-span-2" :disabled="loading">

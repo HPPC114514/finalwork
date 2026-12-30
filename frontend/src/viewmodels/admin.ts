@@ -27,7 +27,7 @@ import {
   type AdminSection,
   type AdminUser,
 } from "../models/admin";
-import { initialize, message, notify } from "./store";
+import { message, notify, roomsVersion, syncData } from "./store";
 
 export type AdminTab = "overview" | "books" | "rooms" | "users";
 
@@ -186,9 +186,23 @@ export function useAdmin() {
       return;
     }
     const last = configSections.value[configSections.value.length - 1];
+    const fmt = (total: number) =>
+      `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    const match = last ? /^(\d{2}):(\d{2})$/.exec(last.end.trim()) : null;
+    if (!match) {
+      configSections.value.push({ start: "08:00", end: "08:45" });
+      return;
+    }
+    const prevEnd = Number(match[1]) * 60 + Number(match[2]);
+    let startMin = prevEnd + 10;
+    let endMin = startMin + 45;
+    if (endMin > 23 * 60 + 59) {
+      startMin = Math.min(prevEnd, 23 * 60 + 58);
+      endMin = 23 * 60 + 59;
+    }
     configSections.value.push({
-      start: last ? last.end : "08:00",
-      end: last ? last.end : "08:45",
+      start: fmt(startMin),
+      end: fmt(endMin),
     });
   }
 
@@ -214,7 +228,7 @@ export function useAdmin() {
         overview.value.configCustomized = res.configCustomized;
       }
       applyConfig(res.config);
-      await initialize();
+      await syncData();
     }, "学期配置已保存到 KV");
   }
 
@@ -227,7 +241,7 @@ export function useAdmin() {
         overview.value.configCustomized = res.configCustomized;
       }
       applyConfig(res.config);
-      await initialize();
+      await syncData();
     }, "已恢复默认学期配置");
   }
 
@@ -241,7 +255,7 @@ export function useAdmin() {
   ) {
     await withBusy(async () => {
       await updateAdminBookStatus(id, status);
-      await Promise.all([loadBooks(), loadOverview(), initialize()]);
+      await Promise.all([loadBooks(), loadOverview(), syncData()]);
     }, "书目状态已更新");
   }
 
@@ -251,7 +265,7 @@ export function useAdmin() {
     }
     await withBusy(async () => {
       await deleteAdminBook(book.id);
-      await Promise.all([loadBooks(), loadOverview(), initialize()]);
+      await Promise.all([loadBooks(), loadOverview(), syncData()]);
     }, "书目已删除");
   }
 
@@ -265,6 +279,7 @@ export function useAdmin() {
       await createAdminBuilding(name, Number(newBuildingSort.value) || 0);
       newBuildingName.value = "";
       newBuildingSort.value = 0;
+      roomsVersion.value++;
       await Promise.all([loadRooms(), loadOverview()]);
     }, "教学楼已添加");
   }
@@ -278,6 +293,7 @@ export function useAdmin() {
     await withBusy(async () => {
       await deleteAdminBuilding(b.id);
       if (roomBuildingFilter.value === b.id) roomBuildingFilter.value = "";
+      roomsVersion.value++;
       await Promise.all([loadRooms(), loadOverview()]);
     }, "教学楼已删除");
   }
@@ -346,6 +362,7 @@ export function useAdmin() {
         await createAdminClassroom(payload);
       }
       roomDialog.value = false;
+      roomsVersion.value++;
       await Promise.all([loadRooms(), loadOverview()]);
       notify(editingRoomId.value ? "教室已更新" : "教室已添加");
     } catch (e) {
@@ -361,6 +378,7 @@ export function useAdmin() {
     }
     await withBusy(async () => {
       await deleteAdminClassroom(room.id);
+      roomsVersion.value++;
       await Promise.all([loadRooms(), loadOverview()]);
     }, "教室已删除");
   }
@@ -372,7 +390,7 @@ export function useAdmin() {
     }
     await withBusy(async () => {
       await resetAdminDemo(mode);
-      await Promise.all([loadOverview(), loadBooks(), loadUsers(), initialize()]);
+      await Promise.all([loadOverview(), loadBooks(), loadUsers(), syncData()]);
     }, `演示账号已${label}`);
   }
 
@@ -387,7 +405,7 @@ export function useAdmin() {
     }
     await withBusy(async () => {
       await deleteAdminUser(u.id);
-      await Promise.all([loadUsers(), loadBooks(), loadOverview()]);
+      await Promise.all([loadUsers(), loadBooks(), loadOverview(), syncData()]);
     }, "用户已删除");
   }
 

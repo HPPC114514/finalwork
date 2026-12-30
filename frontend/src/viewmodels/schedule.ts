@@ -54,13 +54,18 @@ export function useSchedule() {
       .filter((c) => c.day === today.value && active(c, current.value))
       .sort((a, b) => a.start - b.start);
     for (const c of list) {
-      const a = minutes(periods[c.start - 1]),
-        b = minutes(end(c.stop));
+      const startTime = periods[c.start - 1];
+      const endTime = end(c.stop);
+      if (!startTime || !endTime) continue;
+      const a = minutes(startTime),
+        b = minutes(endTime);
       if (t < b)
         return {
           label: t < a ? "下一节课" : "正在上课",
           title: c.name,
-          detail: c.place + " · " + periods[c.start - 1] + " – " + end(c.stop),
+          detail: [c.place, startTime + " – " + endTime]
+            .filter(Boolean)
+            .join(" · "),
           left:
             (t < a ? "距上课 " : "距下课 ") + ((t < a ? a : b) - t) + " 分钟",
         };

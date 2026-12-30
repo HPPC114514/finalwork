@@ -17,7 +17,8 @@ export const user = computed(() =>
 );
 export const ready = ref(false),
   failure = ref(""),
-  generation = ref(0);
+  generation = ref(0),
+  roomsVersion = ref(0);
 export const data = ref({
   dark: false,
   week: 1,
@@ -29,10 +30,12 @@ export const data = ref({
 export const now = ref(new Date());
 setInterval(() => (now.value = new Date()), 15000);
 export const today = computed(() => now.value.getDay() || 7);
-export const toast = ref("");
+export const toast = ref(""),
+  toastSeq = ref(0);
 let timer: number;
 export function notify(s: string) {
   toast.value = s;
+  toastSeq.value++;
   clearTimeout(timer);
   timer = window.setTimeout(() => (toast.value = ""), 2700);
 }
@@ -44,34 +47,38 @@ export function message(e: unknown) {
     ? e.message
     : "请求失败，请检查网络后重试";
 }
+export async function syncData() {
+  const me = account.value ?? (await request<Account>("/auth/me"));
+  const [config, pref, rows] = await Promise.all([
+    request<Config>("/config"),
+    request<Preferences>("/preferences"),
+    courses(),
+  ]);
+  const books = (await pages<BookDTO>("/books")).map((b) =>
+    readBook(b, me.username),
+  );
+  periods.splice(0, periods.length, ...config.sections.map((s) => s.start));
+  ends.splice(0, ends.length, ...config.sections.map((s) => s.end));
+  document.documentElement.style.setProperty(
+    "--sections",
+    String(periods.length),
+  );
+  account.value = me;
+  data.value = {
+    courses: rows,
+    books,
+    dark: pref.theme === "dark",
+    week: pref.currentWeek ?? config.currentWeek,
+    grid: pref.booksView === "card",
+    matrix: pref.classroomView === "matrix",
+  };
+}
 export async function initialize() {
   ready.value = false;
   failure.value = "";
   try {
-    const me = await request<Account>("/auth/me");
-    const [config, pref, rows] = await Promise.all([
-      request<Config>("/config"),
-      request<Preferences>("/preferences"),
-      courses(),
-    ]);
-    const books = (await pages<BookDTO>("/books")).map((b) =>
-      readBook(b, me.username),
-    );
-    periods.splice(0, periods.length, ...config.sections.map((s) => s.start));
-    ends.splice(0, ends.length, ...config.sections.map((s) => s.end));
-    document.documentElement.style.setProperty(
-      "--sections",
-      String(periods.length),
-    );
-    account.value = me;
-    data.value = {
-      courses: rows,
-      books,
-      dark: pref.theme === "dark",
-      week: pref.currentWeek ?? config.currentWeek,
-      grid: pref.booksView === "card",
-      matrix: pref.classroomView === "matrix",
-    };
+    account.value = await request<Account>("/auth/me");
+    await syncData();
     generation.value++;
     ready.value = true;
   } catch (e) {

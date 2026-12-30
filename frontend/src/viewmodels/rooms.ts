@@ -1,5 +1,5 @@
 import { ref, computed, watch } from "vue";
-import { data, today, save, run, message } from "./store";
+import { data, today, save, run, message, roomsVersion } from "./store";
 import { minutes, periods, end, type Room } from "../models/data";
 import { pages, request, favorite } from "../models/api";
 const labels = { free: "空闲", occupied: "占用", closed: "未开放" };
@@ -44,7 +44,7 @@ export function useRooms() {
     failure = ref(""),
     retry = ref(0);
   watch(
-    () => [f.value.day, ...range.value, retry.value],
+    () => [f.value.day, ...range.value, retry.value, roomsVersion.value],
     async ([day, start, stop], _, cleanup) => {
       if (invalid.value) return;
       let stale = false;
@@ -114,7 +114,7 @@ export function useRooms() {
         (r) =>
           (!v.building || v.building === r.buildingName) &&
           (!v.power || r.hasSocket) &&
-          r.roomNumber.includes(v.q.trim()) &&
+          r.roomNumber.toLowerCase().includes(v.q.trim().toLowerCase()) &&
           (matrix.value || !v.free || state(r) === "空闲"),
       )
       .sort(

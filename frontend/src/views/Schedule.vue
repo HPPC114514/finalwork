@@ -133,7 +133,7 @@ const ranges = {
     </div>
     <div
       v-else-if="!rows.some((c) => c.day === day)"
-      class="mobile empty absolute top-24 left-1/2 -translate-x-1/2"
+      class="day-empty empty absolute top-24 left-1/2 -translate-x-1/2"
     >
       当天暂无课程<button class="link" @click="edit()">去添加课程</button>
     </div>
