@@ -17,17 +17,13 @@
 
 </div>
 
-<!-- 截图建议：在 docs/images/preview/ 上传两张核心界面截图后自动显示 -->
-| 桌面宽屏 | 手机窄屏 / 深色主题 |
-| :---: | :---: |
-| ![桌面宽屏界面预览](docs/images/preview/desktop-overview.png) | ![手机窄屏深色主题预览](docs/images/preview/mobile-dark.png) |
-
 ## 功能概览
 
 - **课程表**：周/日视图切换、1～20 周与单双周过滤、时间冲突检测、下节课倒计时。
 - **自习室查询**：按时段、教学楼和插座筛选空教室，支持列表与整层楼矩阵视图、收藏置顶及全天逐节占用分布。
 - **二手书信息板**：书目发布与在售/已售/下架管理、多条件筛选、卡片与列表切换、R2 封面压缩上传、一键复制联系方式。
 - **账号与多端适配**：注册登录与未登录共享演示账号、个人数据与公共教室隔离、JSON 备份导出/导入/重置、宽屏侧边导航与窄屏底部导航、深浅主题切换。
+- **管理后台（`/admin`）**：通过 `ADMIN_SECRET` 登录，支持学期配置（KV）、全站书目管理、教学楼与教室维护、用户列表与演示账号重置。
 
 ## 技术栈与目录结构
 
@@ -35,7 +31,7 @@
 |---|---|
 | 前端 | Vue 3（Composition API）、TypeScript、Vue Router 4、Vite 6、Tailwind CSS 4、MVVM 分层 |
 | 后端 | Cloudflare Workers，采用同域 Workers + Static Assets 架构，启用结构化 JSON 日志与追踪 |
-| 存储 | D1（关系型业务数据与公共教室）、KV（可选学期作息配置）、R2（二手书封面与导出快照） |
+| 存储 | Cloudflare D1（关系型 SQL 数据库）、KV（键值配置存储）、R2（对象存储） |
 | 工程与构建 | npm workspaces Monorepo，Node.js `22.14.0`，Wrangler `4.170.0` |
 
 ```text
@@ -71,7 +67,7 @@ npm run dev:worker
 npm run dev:frontend
 ```
 
-未携带有效会话时，后端统一使用内置演示账号（`/api/auth/me` 返回 `data.isDemo: true`）。首次访问时自动写入公共教室和示例数据。旧版浏览器 `localStorage` 数据与备份不兼容当前 Worker 接口。
+未携带有效会话时，后端统一使用内置演示账号（`/api/auth/me` 返回 `data.isDemo: true`）。首次访问时自动写入公共教室和示例数据。
 
 <details>
 <summary>后端只读接口快速验证</summary>
@@ -107,15 +103,16 @@ curl 'http://127.0.0.1:8787/api/classrooms?weekday=1&startSection=1&endSection=2
 
 ### 运行时绑定与配置
 
-核心配置集中于根目录 [wrangler.toml](wrangler.toml)，不依赖额外的运行时 Secret：
+核心配置集中于根目录 [wrangler.toml](wrangler.toml)，管理后台通过可选运行时 Secret `ADMIN_SECRET` 启用（详见 [docs/admin.md](docs/admin.md)）：
 
 | 配置或绑定 | 类型 | 说明与默认值 |
 |---|---|---|
 | `DB` | D1 数据库 | 数据库名默认 `finalwork`，迁移目录 `worker/migrations`；仓库内为占位 `database_id` |
-| `CONFIG` | KV 命名空间 | 可选键 `semester:config` 配置全局 `currentWeek` 与作息 `sections`（缺省为第 1 周、12 节默认作息） |
-| `BUCKET` | R2 存储桶 | 桶名默认 `finalwork-assets`；封面图上限 2 MiB（JPEG/PNG/WebP），导出快照每账号保留最近 5 份 |
+| `CONFIG` | KV 命名空间 | 键值配置存储，支持可选键 `semester:config` 覆盖默认周次与作息（缺省为第 1 周、12 节默认作息） |
+| `BUCKET` | R2 存储桶 | 桶名默认 `finalwork-assets`；单文件上传上限 2 MiB，支持 JPEG/PNG/WebP |
 | `[assets]` | 静态资源 | 托管 `frontend/dist`，开启 `single-page-application` 回退，`run_worker_first = ["/api/*"]` |
 | `[observability]` | 日志与追踪 | 已开启 `logs` 与 `traces`，输出结构化 JSON 日志 |
+| `ADMIN_SECRET` | 运行时 Secret（可选） | 启用 `/admin` 管理员后台的登录密钥；线上在 Cloudflare 控制台配置为 Secret，本地开发写入 `.dev.vars` |
 
 调整 `wrangler.toml` 中的绑定后，执行 `npm run worker:types` 并提交更新后的 `worker/worker-configuration.d.ts`。请勿将个人账号的真实资源 ID 提交到仓库。
 
@@ -125,8 +122,8 @@ curl 'http://127.0.0.1:8787/api/classrooms?weekday=1&startSection=1&endSection=2
 
 | 变量名 | 是否必填 | 默认值与说明 |
 |---|---|---|
-| `D1_DATABASE_ID` | 必填 | `wrangler d1 create` 生成的 D1 数据库 UUID |
-| `KV_NAMESPACE_ID` | 必填 | `wrangler kv namespace create` 生成的 KV Namespace ID |
+| `D1_DATABASE_ID` | 必填 | 在 Cloudflare 控制台创建的 D1 数据库 UUID |
+| `KV_NAMESPACE_ID` | 必填 | 在 Cloudflare 控制台创建的 KV Namespace ID |
 | `D1_DATABASE_NAME` | 可选 | `finalwork` |
 | `R2_BUCKET_NAME` | 可选 | `finalwork-assets` |
 | `WORKER_NAME` | 可选 | `finalwork` |
@@ -134,7 +131,7 @@ curl 'http://127.0.0.1:8787/api/classrooms?weekday=1&startSection=1&endSection=2
 
 ## 部署到 Cloudflare Workers
 
-项目采用 Workers + Static Assets 同域部署（配置见 [wrangler.toml](wrangler.toml)）。`/api/*` 请求通过 `run_worker_first` 优先进入 Worker，其余路径与前端 SPA 路由由边缘静态资源层返回 `frontend/dist`。
+项目采用 Workers + Static Assets 同域部署（配置见 [wrangler.toml](wrangler.toml)），构建与部署全部托管到 Cloudflare Workers Builds。`/api/*` 请求通过 `run_worker_first` 优先进入 Worker，其余路径与前端 SPA 路由由边缘静态资源层返回 `frontend/dist`。
 
 ```mermaid
 flowchart LR
@@ -145,47 +142,37 @@ flowchart LR
   worker --> r2["R2 (BUCKET)"]
 ```
 
-> [!NOTE]
-> 下文各步骤预留了截图占位符，路径统一在 `docs/images/deploy/` 下。后续按对应文件名上传截图即可直接显示。
-
 ### 前置条件
 
-- 准备 GitHub 账号和 Cloudflare 账号，并在 Cloudflare 控制台开通 R2 对象存储。
-- 本地安装 Node.js `22.14.0`，与 [.nvmrc](.nvmrc) 及锁定的 `wrangler` `4.170.0` 一致。
-- 在仓库根目录运行 `npm install` 安装依赖，再运行 `npx wrangler login` 登录 Cloudflare CLI。
-- 仓库已提交 `package-lock.json`，CI 会按锁文件安装依赖。只有在修改依赖后，才需要重新运行 `npm install` 并提交更新后的 `package-lock.json`。
+准备一个 GitHub 账号和一个 Cloudflare 账号即可，无需在本地安装 Node.js 或 Wrangler CLI。如需使用对象存储，请先在 Cloudflare 控制台开通 R2。
 
 ### 步骤 1：Fork 本仓库
 
-在 GitHub 打开本仓库，点击右上角 **Fork**，将仓库复制到你的 GitHub 账号下。后续上游更新代码时，在你的 Fork 仓库点击 **Sync fork** 同步，Workers Builds 会自动触发重新构建和部署。
+在 GitHub 打开本仓库，点击右上角 **Fork**，将仓库复制到你的 GitHub 账号下。后续上游更新代码时，在你的 Fork 仓库点击 **Sync fork** 同步，Workers Builds 会自动重新构建和部署。
 
-<!-- 截图建议：GitHub 仓库页面右上角 Fork 按钮与创建 Fork 确认页 -->
-![步骤 1：在 GitHub 上 Fork 本仓库](docs/images/deploy/01-fork-repo.png)
+### 步骤 2：在 Cloudflare 控制台创建存储资源
 
-### 步骤 2：创建 Cloudflare 存储资源
+Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。登录 Cloudflare 控制台后依次创建：
 
-Worker 依赖 D1（`DB`）、KV（`CONFIG`）和 R2（`BUCKET`）三个绑定。当前代码不依赖额外的运行时 Secret。在仓库根目录依次执行以下命令：
-
-```bash
-# 创建 D1 数据库，记录输出中的 database_id（UUID）
-npx wrangler d1 create finalwork
-
-# 创建 KV 命名空间，记录输出中的 id
-npx wrangler kv namespace create CONFIG
-
-# 创建 R2 存储桶（需先在控制台开通 R2）
-npx wrangler r2 bucket create finalwork-assets
-```
+1. **D1 数据库**：进入 **Storage & Databases** → **D1 SQL Database** → **Create**，名称填写 `finalwork`。创建完成后复制 **Database ID**（UUID）。
+2. **KV 命名空间**：进入 **Storage & Databases** → **Workers KV** → **Create a namespace**，名称填写 `CONFIG`。创建完成后复制命名空间 **ID**。
+3. **R2 存储桶**：进入 **R2 Object Storage**（首次使用先按提示开通）→ **Create bucket**，名称填写 `finalwork-assets`。
 
 > [!IMPORTANT]
-> 命令如果提示是否自动写入 `wrangler.toml`，请选择否，避免将个人账号的资源 ID 提交到仓库。如需自定义数据库名、存储桶名或 Worker 名称，可在步骤 4 通过可选构建变量覆盖。
+> 如需自定义数据库名、存储桶名或 Worker 名称，可在步骤 4 通过可选构建变量覆盖。不要将个人账号的真实资源 ID 写入仓库中的 `wrangler.toml`。
 
-<!-- 截图建议：终端创建 D1 / KV / R2 的输出或 Cloudflare 控制台资源列表（注意打码账号信息） -->
-![步骤 2：创建 D1、KV 和 R2 资源并记录 ID](docs/images/deploy/02-create-resources.png)
+### 步骤 3：在控制台初始化 D1 数据表
 
-### 步骤 3：接入仓库并配置 Workers Builds
+打开刚创建的 D1 数据库 `finalwork`，切换到 **Console** 标签页，将 [worker/migrations/0001_init.sql](worker/migrations/0001_init.sql) 中的全部 SQL 粘贴进去并执行，创建表结构和内置演示账号。后续 `worker/migrations/` 新增 SQL 文件时，按同样方式补执行。
 
-登录 Cloudflare 控制台，进入 **Workers & Pages** → **Create** → **Import a repository**，授权并选中你的 Fork 仓库。然后在 **Settings** → **Build** 中按以下配置填写：
+初始化数据的处理规则如下：
+
+- 公共教室数据（[worker/seed/classrooms.json](worker/seed/classrooms.json)）和示例数据会在首次访问时由 [worker/src/seed.ts](worker/src/seed.ts) 自动写入，不用手动导入。
+- KV 键 `semester:config` 为可选项。不填写时，Worker 使用 [worker/src/lib/config.ts](worker/src/lib/config.ts) 中的默认值（第 1 周和 12 节默认作息）。如需自定义校历作息，可在 KV 命名空间 `CONFIG` 的 **KV Pairs** 页面手动新增键 `semester:config`；写入时会覆盖整套 `sections` 列表，自定义时请填写完整节次。
+
+### 步骤 4：接入 Fork 仓库并配置构建与变量
+
+在 Cloudflare 控制台进入 **Workers & Pages** → **Create** → **Import a repository**，授权并选中你的 Fork 仓库。然后在构建配置页（或部署后的 **Settings** → **Build**）按以下内容填写：
 
 | 配置项 | 值 |
 |---|---|
@@ -195,99 +182,36 @@ npx wrangler r2 bucket create finalwork-assets
 | Build command | `npm run build:cf` |
 | Deploy command | `npx wrangler deploy` |
 
-`npm run build:cf` 会依次运行 `npm run typecheck`、`npm run build:frontend` 和 `node scripts/prepare-wrangler.mjs`。在 CI 环境下，脚本会把构建变量原地写回 `wrangler.toml`；如果仍残留占位 ID，脚本会报错并中止构建。Workers Builds 会读取 [.nvmrc](.nvmrc) 中的 Node.js `22.14.0`。
-
-<!-- 截图建议：Cloudflare Workers Builds 导入仓库与 Build command / Deploy command 配置界面 -->
-![步骤 3：配置 Cloudflare Workers Builds 构建命令](docs/images/deploy/03-workers-builds-config.png)
-
-### 步骤 4：配置构建变量
-
-Wrangler 不支持在 `wrangler.toml` 中插值环境变量。请在 **Settings** → **Build** → **Variables and secrets** 中添加以下构建变量（说明与上文“配置与参数”一致）：
+接着在 **Variables and secrets**（构建变量）中添加以下变量（说明与上文“配置与参数”一致）：
 
 | 变量名 | 是否必填 | 说明 |
 |---|---|---|
-| `D1_DATABASE_ID` | 必填 | 步骤 2 生成的 D1 数据库 UUID |
-| `KV_NAMESPACE_ID` | 必填 | 步骤 2 生成的 KV Namespace ID |
+| `D1_DATABASE_ID` | 必填 | 步骤 2 复制的 D1 数据库 UUID |
+| `KV_NAMESPACE_ID` | 必填 | 步骤 2 复制的 KV Namespace ID |
 | `D1_DATABASE_NAME` | 可选 | D1 数据库名，默认 `finalwork` |
 | `R2_BUCKET_NAME` | 可选 | R2 存储桶名，默认 `finalwork-assets` |
 | `WORKER_NAME` | 可选 | Worker 名称，默认 `finalwork` |
+| `NODE_VERSION` | 可选 | 构建环境未自动读取 [.nvmrc](.nvmrc) 时设为 `22.14.0` |
 
-如果构建环境没有自动匹配 Node.js 版本，可以额外添加 `NODE_VERSION=22.14.0`。保存配置后，在控制台触发首次构建和部署，或向你的 Fork 仓库推送一次提交。
+如果构建环境没有自动匹配 Node.js 版本，可以额外添加 `NODE_VERSION=22.14.0`。如需启用 `/admin` 管理后台，在同一页面以 **Secret** 类型添加 `ADMIN_SECRET`（未配置时后台接口会返回 `503`）。保存并触发构建部署。`npm run build:cf` 会由 Cloudflare 托管执行类型检查、前端构建和 [scripts/prepare-wrangler.mjs](scripts/prepare-wrangler.mjs)，自动将构建变量注入 `wrangler.toml`；如果仍残留占位 ID，构建会报错并中止。
 
-<!-- 截图建议：Settings -> Build -> Variables and secrets 变量配置页面（注意隐藏真实 ID） -->
-![步骤 4：配置 Workers Builds 构建变量](docs/images/deploy/04-build-variables.png)
+### 步骤 5：验证线上站点
 
-### 步骤 5：执行远端 D1 数据库迁移
+部署完成后，在浏览器打开控制台生成的 Worker 域名（格式如 `https://finalwork.<你的子域>.workers.dev`），核对以下项目：
 
-`npm run build:cf` 不会自动执行远端 D1 迁移。首次部署时，以及后续 `worker/migrations/` 新增 SQL 文件时，都需要在本地对远端 D1 执行一次迁移，创建业务表和内置演示账号。未执行迁移时，接口会返回 HTTP `500`（`DEMO_ACCOUNT_MISSING`）。
-
-```bash
-# 本地生成含真实资源 ID 的临时配置 wrangler.deploy.toml（已加入 .gitignore，不修改 wrangler.toml）
-D1_DATABASE_ID=<真实D1_UUID> KV_NAMESPACE_ID=<真实KV_ID> node scripts/prepare-wrangler.mjs
-
-# 对远端 D1 应用迁移（若自定义了 D1_DATABASE_NAME，需在上一条命令中一并传入并替换这里的数据库名）
-npx wrangler d1 migrations apply finalwork --remote -c wrangler.deploy.toml
-```
-
-初始化数据的处理规则如下：
-
-- 公共教学楼与教室数据（[worker/seed/classrooms.json](worker/seed/classrooms.json)）以及示例课表、示例二手书会在首次请求时由 [worker/src/seed.ts](worker/src/seed.ts) 自动写入，不用手动导入。
-- KV 键 `semester:config` 为可选项。未写入时，Worker 使用 [worker/src/lib/config.ts](worker/src/lib/config.ts) 中的默认值（第 1 周和 12 节默认作息）。如需自定义校历作息，可以在生成 `wrangler.deploy.toml` 后执行以下命令；写入时会覆盖整套 `sections` 列表，自定义时请填写完整节次：
-
-```bash
-npx wrangler kv key put semester:config '{"currentWeek":1,"sections":[{"section":1,"start":"08:00","end":"08:45"}]}' --binding CONFIG --remote -c wrangler.deploy.toml
-```
-
-<!-- 截图建议：终端执行 wrangler d1 migrations apply --remote 成功的输出 -->
-![步骤 5：执行远端 D1 迁移成功输出](docs/images/deploy/05-d1-migrate-remote.png)
-
-### 步骤 6：验证线上部署
-
-在 Cloudflare 控制台复制 Worker 域名（格式如 `https://finalwork.<你的子域>.workers.dev`），在终端检查以下只读接口：
-
-```bash
-WORKER_URL="https://finalwork.<你的子域>.workers.dev"
-
-curl "$WORKER_URL/api/auth/me"
-curl "$WORKER_URL/api/config"
-curl "$WORKER_URL/api/classrooms?weekday=1&startSection=1&endSection=2&onlyFree=false"
-```
-
-逐项核对以下结果：
-
-- 浏览器打开 `$WORKER_URL` 能正常加载课程表、自习室和二手书示例数据，刷新子路由不出现 `404`。
-- 三个接口均返回 HTTP `200` 且 `error` 为 `null`，其中 `/api/auth/me` 返回的 `data.isDemo` 为 `true`。
-- 未登录访客共享演示账号；注册并登录后可验证个人数据隔离与 R2 封面上传。
-- `wrangler.toml` 已开启 `[observability]` 日志与追踪。排查线上异常时，可在 Cloudflare 控制台的 **Observability** 查看结构化 JSON 日志和追踪记录。
-
-<!-- 截图建议：Cloudflare 部署成功页面或线上页面访问截图 -->
-![步骤 6：部署完成与线上访问效果](docs/images/deploy/06-deploy-verify.png)
-
-### 本地 CLI 手动部署（可选）
-
-如果不使用 Workers Builds 自动部署，可以在完成步骤 2 和步骤 5 后，在仓库根目录手动执行：
-
-```bash
-# 类型检查、构建前端并生成 wrangler.deploy.toml（不会改动 wrangler.toml）
-D1_DATABASE_ID=<真实D1_UUID> KV_NAMESPACE_ID=<真实KV_ID> npm run build:cf
-
-# 预检查（可选，不实际发布）
-npx wrangler deploy --dry-run -c wrangler.deploy.toml
-
-# 使用临时配置发布
-npx wrangler deploy -c wrangler.deploy.toml
-```
-
-如果自定义了 `D1_DATABASE_NAME`、`R2_BUCKET_NAME` 或 `WORKER_NAME`，请在运行 `npm run build:cf` 时一并作为环境变量传入。本地运行 [scripts/prepare-wrangler.mjs](scripts/prepare-wrangler.mjs) 时不会校验是否漏传某一个必填 ID，请同时传入 `D1_DATABASE_ID` 和 `KV_NAMESPACE_ID`。
+- 页面能正常加载课程表、自习室和二手书示例数据，刷新子路由不出现 `404`。
+- 直接访问 `/api/auth/me` 和 `/api/config`，返回 HTTP `200` 且 `error` 为 `null`；未登录时 `/api/auth/me` 的 `data.isDemo` 为 `true`。
+- 注册并登录后可验证个人数据隔离与封面上传。
+- 排查线上异常时，在控制台进入 **Workers & Pages** → `finalwork` → **Observability** 查看结构化 JSON 日志和追踪记录。
 
 ### 常见问题
 
 | 现象或报错 | 原因 | 处理方式 |
 |---|---|---|
-| `[prepare-wrangler] 错误：检测到占位资源 ID` | CI 构建变量缺少 `D1_DATABASE_ID` 或 `KV_NAMESPACE_ID` | 在 **Settings** → **Build** → **Variables and secrets** 补齐必填变量后重新构建 |
-| 接口返回 `500`（`DEMO_ACCOUNT_MISSING`） | 远端 D1 尚未执行迁移 | 按步骤 5 在本地执行 `wrangler d1 migrations apply --remote` |
-| `wrangler r2 bucket create` 创建失败 | Cloudflare 账号未开通 R2 服务 | 先在控制台 **R2 Object Storage** 完成开通，再重新执行命令 |
-| CI 构建报 Node.js 版本与 Wrangler 不兼容 | 构建环境未采用 `22.14.0` | 检查根目录 [.nvmrc](.nvmrc)，或在构建变量中添加 `NODE_VERSION=22.14.0` |
+| `[prepare-wrangler] 错误：检测到占位资源 ID` | 构建变量缺少 `D1_DATABASE_ID` 或 `KV_NAMESPACE_ID` | 在 **Settings** → **Build** → **Variables and secrets** 补齐必填变量后重新构建 |
+| 接口返回 `500`（`DEMO_ACCOUNT_MISSING`） | 远端 D1 尚未初始化数据表 | 按步骤 3 在 D1 **Console** 粘贴执行 `worker/migrations/0001_init.sql` |
+| 控制台无法创建 R2 存储桶 | Cloudflare 账号尚未开通 R2 | 先在 **R2 Object Storage** 按提示开通，再创建存储桶 |
+| 构建报 Node.js 版本与 Wrangler 不兼容 | 构建环境未采用 `22.14.0` | 在构建变量中添加 `NODE_VERSION=22.14.0` 后重新部署 |
 
 ## 文档索引
 
@@ -300,6 +224,7 @@ npx wrangler deploy -c wrangler.deploy.toml
 | [docs/schedule.md](docs/schedule.md) | 课程表模块功能与字段说明 |
 | [docs/classroom.md](docs/classroom.md) | 自习室查询模块功能与接口说明 |
 | [docs/books.md](docs/books.md) | 二手书信息板模块功能与封面上传说明 |
+| [docs/admin.md](docs/admin.md) | 管理员后台与 `ADMIN_SECRET` 鉴权说明 |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | 前后端实现计划与阶段划分 |
 | [docs/tech-stack-plan.md](docs/tech-stack-plan.md) | Worker 接口契约、任务清单与验证记录 |
 | [docs/team.md](docs/team.md) | 四人团队分工与协作约定 |

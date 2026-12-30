@@ -14,6 +14,7 @@ import {
   Upload,
   LogOut,
   CalendarRange,
+  Shield,
 } from "@lucide/vue";
 import { request } from "./models/api";
 import {
@@ -155,6 +156,9 @@ function account() {
         /></label>
         <button class="btn" @click="reset(false)">恢复示例数据</button
         ><button class="btn danger" @click="reset(true)">清空个人数据</button>
+        <RouterLink class="btn" to="/admin" @click="menu = ''"
+          ><Shield />管理后台</RouterLink
+        >
       </div>
       <div v-else-if="user" class="stack">
         <h3>{{ user }}</h3>

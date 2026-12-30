@@ -925,3 +925,114 @@ dialog .cover:has(img) {
 .roomInfo .lucide {
   color: var(--blue);
 }
+
+.admin-auth {
+  max-width: 440px;
+  padding: 28px;
+}
+.admin-auth-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-auth-head svg {
+  color: var(--blue);
+}
+.admin-wrap {
+  gap: 18px;
+}
+.admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-tabs {
+  flex-wrap: wrap;
+}
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px;
+}
+.admin-stat {
+  padding: 18px 20px;
+}
+.admin-stat strong {
+  display: block;
+  font-size: 22px;
+  margin-top: 6px;
+}
+.admin-card {
+  padding: 20px;
+}
+.admin-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.admin-week {
+  max-width: 220px;
+}
+.admin-sections {
+  display: grid;
+  gap: 10px;
+}
+.admin-section-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.admin-section-row input {
+  margin-top: 0;
+}
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.admin-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.admin-filter-row input {
+  flex: 1 1 200px;
+  margin-top: 0;
+}
+.admin-sort-input {
+  max-width: 110px;
+}
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.admin-row-main {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.admin-row-main strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.admin-checkbox {
+  display: flex;
+  align-items: center;
+  margin-top: 24px;
+}
+@media (max-width: 570px) {
+  .admin-section-row {
+    grid-template-columns: 58px minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    font-size: 12px;
+  }
+}
