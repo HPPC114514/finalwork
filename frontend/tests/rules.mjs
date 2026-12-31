@@ -121,3 +121,24 @@ test("Markdown URL 白名单与 GFM 解析", () => {
   assert(html.includes("<table>"));
   assert(html.includes('type="checkbox"'));
 });
+test("二手市集分类默认值与合法枚举", () => {
+  const base = {
+    id: "m1",
+    name: "降噪耳机",
+    author: "",
+    subject: "",
+    price: 100,
+    grade: "九成新",
+    contact: "微信：test",
+    description: "",
+    cover: "",
+    coverKey: null,
+    sold: false,
+    hidden: false,
+    mine: true,
+    favorite: false,
+  };
+  assert.equal(book.parse(base).category, "book");
+  assert.equal(book.parse({ ...base, category: "digital" }).category, "digital");
+  assert(!book.safeParse({ ...base, category: "invalid" }).success);
+});

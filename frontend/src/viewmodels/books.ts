@@ -1,5 +1,5 @@
 import { ref, computed } from "vue";
-import { book, uid, type Book } from "../models/data";
+import { book, uid, type Book, type MarketCategory } from "../models/data";
 import {
   request,
   readBook,
@@ -9,7 +9,8 @@ import {
 } from "../models/api";
 import { data, account, run, message, save, validate, notify } from "./store";
 export function useBooks() {
-  const defaults = () => ({
+  const defaults = (category: "" | MarketCategory = "") => ({
+    category,
     q: "",
     low: "" as number | "",
     high: "" as number | "",
@@ -36,11 +37,14 @@ export function useBooks() {
   );
   const list = computed(() => {
     const v = f.value;
+    const kw = v.q.trim().toLowerCase();
     return data.value.books.filter(
       (b) =>
-        [b.name, b.author, b.subject].some((x) =>
-          x.toLowerCase().includes(v.q.trim().toLowerCase()),
-        ) &&
+        (!v.category || b.category === v.category) &&
+        (!kw ||
+          [b.name, b.author, b.subject, b.description].some((x) =>
+            x.toLowerCase().includes(kw),
+          )) &&
         (!v.grade || v.grade === b.grade) &&
         (!v.sold ||
           v.sold === (b.hidden ? "已下架" : b.sold ? "已售" : "在售")) &&
@@ -61,6 +65,7 @@ export function useBooks() {
       ? { ...b }
       : {
           id: uid(),
+          category: f.value.category || "book",
           name: "",
           author: "",
           price: 0,
@@ -84,7 +89,7 @@ export function useBooks() {
     b: Book,
     action: "save" | "fav" | "sold" | "hide" | "remove",
   ) {
-    if (action === "remove" && !confirm("确定删除这条书目？")) return;
+    if (action === "remove" && !confirm("确定删除这条闲置物品？")) return;
     const path = "/books/" + b.id;
     const editingExisting = editing.value;
     await run(
@@ -126,10 +131,14 @@ export function useBooks() {
           : "已收藏"
         : action === "remove"
           ? "已删除"
-          : "书目已保存",
+          : "已保存",
     );
   }
   function submit() {
+    if (draft.value && draft.value.category !== "book") {
+      draft.value.author = "";
+      draft.value.subject = "";
+    }
     const result = book.safeParse(draft.value);
     errors.value = validate(result);
     if (result.success) update(result.data, "save");

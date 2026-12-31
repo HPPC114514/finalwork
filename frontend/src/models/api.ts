@@ -1,4 +1,10 @@
-import { rules, type Course, type Book, type ProfileDraft } from "./data";
+import {
+  rules,
+  type Course,
+  type Book,
+  type MarketCategory,
+  type ProfileDraft,
+} from "./data";
 
 import { request } from "./http";
 export { request, pages } from "./http";
@@ -50,10 +56,12 @@ export function readCourse(c: CourseDTO): Course {
   };
 }
 export function bookBody(b: Book) {
+  const isBook = b.category === "book";
   return {
+    category: b.category,
     title: b.name,
-    author: b.author || null,
-    courseName: b.subject || null,
+    author: isBook ? b.author || null : null,
+    courseName: isBook ? b.subject || null : null,
     price: b.price,
     condition: b.grade,
     contact: b.contact,
@@ -61,8 +69,9 @@ export function bookBody(b: Book) {
     coverKey: b.cover ? b.coverKey : null,
   };
 }
-export type BookDTO = ReturnType<typeof bookBody> & {
+export type BookDTO = Omit<ReturnType<typeof bookBody>, "category"> & {
   id: string;
+  category?: MarketCategory | string | null;
   publisher: string | null;
   publisherName?: string | null;
   publisherAvatarUrl?: string | null;
@@ -71,8 +80,14 @@ export type BookDTO = ReturnType<typeof bookBody> & {
   favorited: boolean;
 };
 export function readBook(b: BookDTO, username: string): Book {
+  const category = (
+    ["book", "digital", "daily", "sports", "other"].includes(b.category || "")
+      ? b.category
+      : "book"
+  ) as MarketCategory;
   return {
     id: b.id,
+    category,
     name: b.title,
     author: b.author ?? "",
     subject: b.courseName ?? "",
@@ -90,6 +105,52 @@ export function readBook(b: BookDTO, username: string): Book {
     publisherName: b.publisherName ?? b.publisher ?? undefined,
     publisherAvatar: b.publisherAvatarUrl ?? undefined,
   };
+}
+
+export type ChatThreadDTO = {
+  id: string;
+  itemId: string;
+  itemTitle: string;
+  itemCategory: MarketCategory;
+  itemPrice: number;
+  itemStatus: string;
+  itemCoverUrl: string | null;
+  role: "buyer" | "seller";
+  peerUsername: string;
+  peerDisplayName: string;
+  peerAvatarUrl: string | null;
+  lastMessage: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  createdAt: string;
+};
+
+export type ChatMessageDTO = {
+  id: string;
+  senderUsername: string;
+  senderDisplayName: string;
+  senderAvatarUrl: string | null;
+  content: string;
+  createdAt: string;
+};
+
+export function fetchChatThreads() {
+  return request<{
+    authenticated: boolean;
+    items: ChatThreadDTO[];
+    unreadTotal: number;
+  }>("/chat/threads");
+}
+
+export function openChatThread(itemId: string) {
+  return request<ChatThreadDTO>("/chat/threads", "POST", { itemId });
+}
+
+export function markThreadRead(threadId: string) {
+  return request<{ ok: boolean }>(
+    "/chat/threads/" + encodeURIComponent(threadId) + "/read",
+    "POST",
+  );
 }
 
 export type ProfileDTO = {

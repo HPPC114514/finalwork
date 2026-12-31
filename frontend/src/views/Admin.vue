@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { Shield, LogOut, Plus, Trash2, Pencil, RefreshCw } from "@lucide/vue";
 import Modal from "../components/Modal.vue";
+import { categoryLabel, marketCategories } from "../models/data";
 import { useAdmin, type AdminTab } from "../viewmodels/admin";
 
 const {
@@ -17,6 +18,7 @@ const {
   books,
   booksTotal,
   bookQuery,
+  bookCategory,
   bookStatus,
   buildings,
   classrooms,
@@ -54,7 +56,7 @@ const secretInput = ref("");
 
 const tabs: { key: AdminTab; label: string }[] = [
   { key: "overview", label: "概览与配置" },
-  { key: "books", label: "二手书管理" },
+  { key: "books", label: "二手市集管理" },
   { key: "rooms", label: "自习室管理" },
   { key: "users", label: "用户管理" },
 ];
@@ -146,7 +148,7 @@ onMounted(() => void checkAuth());
           <strong>{{ overview.stats.courses }}</strong>
         </div>
         <div class="panel admin-stat">
-          <small>二手书（在售 / 已售 / 下架）</small>
+          <small>二手市集（在售 / 已售 / 下架）</small>
           <strong>
             {{ overview.stats.booksOnSale }} / {{ overview.stats.booksSold }} /
             {{ overview.stats.booksOffShelf }}
@@ -262,9 +264,19 @@ onMounted(() => void checkAuth());
           <input
             v-model="bookQuery"
             type="search"
-            placeholder="搜索书名、作者、课程或发布者"
+            placeholder="搜索名称、作者、课程或发布者"
             @keyup.enter="searchBooks"
           />
+          <select
+            v-model="bookCategory"
+            class="compact"
+            @change="searchBooks"
+          >
+            <option value="all">全部分类</option>
+            <option v-for="c in marketCategories" :key="c.key" :value="c.key">
+              {{ c.label }}
+            </option>
+          </select>
           <select
             v-model="bookStatus"
             class="compact"
@@ -279,12 +291,15 @@ onMounted(() => void checkAuth());
             筛选
           </button>
         </div>
-        <small>共 {{ booksTotal }} 条书目</small>
-        <div v-if="books.length === 0" class="empty">暂无匹配书目</div>
+        <small>共 {{ booksTotal }} 条物品</small>
+        <div v-if="books.length === 0" class="empty">暂无匹配物品</div>
         <div v-else class="stack">
           <div v-for="book in books" :key="book.id" class="admin-row">
             <div class="admin-row-main">
-              <strong>{{ book.title }}</strong>
+              <strong>
+                <span class="tag 未开放">{{ categoryLabel(book.category) }}</span>
+                {{ book.title }}
+              </strong>
               <small>
                 发布者：{{ book.publisher || "未知" }} / ¥{{ book.price }} /
                 {{ book.condition }}

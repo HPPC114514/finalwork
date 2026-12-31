@@ -23,13 +23,14 @@ import {
 } from '../lib/http';
 import { type BookRow, countOf, mapBook } from '../lib/records';
 import type { Router } from '../lib/router';
-import { BOOK_STATUSES } from '../lib/validators';
+import { BOOK_STATUSES, MARKET_CATEGORIES } from '../lib/validators';
 import { ensurePublicData } from '../seed';
 import { resetUserData } from './backup';
 import { deleteBookRecord } from './books';
 import { deleteCover } from './uploads';
 
 const STATUS_FILTERS = ['all', ...BOOK_STATUSES] as const;
+const CATEGORY_FILTERS = ['all', ...MARKET_CATEGORIES] as const;
 const RESET_MODES = ['empty', 'sample'] as const;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const OPEN_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
@@ -239,6 +240,10 @@ export function registerAdminRoutes(router: Router): void {
   router.get('/api/admin/books', async ({ request, env, url }) => {
     await requireAdmin(request, env);
     const keyword = queryString(url, 'q');
+    const category = queryString(url, 'category') ?? 'all';
+    if (!(CATEGORY_FILTERS as readonly string[]).includes(category)) {
+      throw new ApiError(400, 'BAD_REQUEST', `参数 category 只能是 ${CATEGORY_FILTERS.join(' / ')} 之一`);
+    }
     const status = queryString(url, 'status') ?? 'all';
     if (!(STATUS_FILTERS as readonly string[]).includes(status)) {
       throw new ApiError(400, 'BAD_REQUEST', `参数 status 只能是 ${STATUS_FILTERS.join(' / ')} 之一`);
@@ -247,6 +252,10 @@ export function registerAdminRoutes(router: Router): void {
 
     const where: string[] = [];
     const binds: unknown[] = [];
+    if (category !== 'all') {
+      where.push('b.category = ?');
+      binds.push(category);
+    }
     if (keyword) {
       where.push('(b.title LIKE ? OR b.author LIKE ? OR b.course_name LIKE ? OR u.username LIKE ?)');
       binds.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`);
@@ -526,6 +535,9 @@ export function registerAdminRoutes(router: Router): void {
         env.DB.prepare("DELETE FROM favorites WHERE target_type = 'book' AND target_id = ?").bind(book.id),
       );
     }
+    statements.push(
+      env.DB.prepare('DELETE FROM chat_threads WHERE buyer_id = ? OR seller_id = ?').bind(params.id, params.id),
+    );
     statements.push(env.DB.prepare('DELETE FROM users WHERE id = ?').bind(params.id));
     await env.DB.batch(statements);
 

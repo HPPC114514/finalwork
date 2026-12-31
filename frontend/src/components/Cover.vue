@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import type { Book } from "../models/data";
+import { categoryBadge, type Book } from "../models/data";
 defineProps<{ book: Book }>();
+const palette: Record<string, string> = {
+  book: "#2855a5",
+  digital: "#127b78",
+  daily: "#a25832",
+  sports: "#559d32",
+  other: "#704e98",
+};
 </script>
 <template>
   <div class="cover">
@@ -8,13 +15,15 @@ defineProps<{ book: Book }>();
     <div
       v-else
       :style="{
-        '--ink': ['#2855a5', '#127b78', '#a25832', '#704e98', '#315277'][
-          book.name.charCodeAt(0) % 5
-        ],
+        '--ink':
+          palette[book.category] ||
+          ['#2855a5', '#127b78', '#a25832', '#704e98', '#315277'][
+            book.name.charCodeAt(0) % 5
+          ],
       }"
     >
-      <small>学 术 · 教 材</small>{{ book.name
-      }}<small>{{ book.author }}</small>
+      <small>{{ categoryBadge(book.category) }}</small
+      >{{ book.name }}<small v-if="book.category === 'book'">{{ book.author }}</small>
     </div>
   </div>
 </template>

@@ -42,6 +42,7 @@ export function useAdmin() {
   const books = ref<BookDTO[]>([]);
   const booksTotal = ref(0);
   const bookQuery = ref("");
+  const bookCategory = ref("all");
   const bookStatus = ref("all");
 
   const buildings = ref<AdminBuilding[]>([]);
@@ -92,6 +93,7 @@ export function useAdmin() {
 
   async function loadBooks() {
     const search = new URLSearchParams({
+      category: bookCategory.value,
       status: bookStatus.value,
       page: "1",
       pageSize: "100",
@@ -386,6 +388,7 @@ export function useAdmin() {
     books,
     booksTotal,
     bookQuery,
+    bookCategory,
     bookStatus,
     buildings,
     classrooms,

@@ -6,7 +6,7 @@
 
 - `/profile`：当前账号（含内置演示账号 `demo`）的个人主页，支持直接编辑与实时预览。
 - `/u/:username`：任意账号的公开个人主页。若访问者正是本人，同样会显示「编辑主页」按钮。
-- 入口：主导航「主页」标签（PC 左侧栏 / 手机底栏）、侧边栏账号菜单，以及二手书详情弹窗中的发布者卡片。
+- 入口：主导航「主页」标签（PC 左侧栏 / 手机底栏）、侧边栏账号菜单、二手市集详情弹窗中的发布者卡片，以及私聊（IM）会话中的对方头像与昵称。
 
 ## 可编辑字段与不可变字段
 
@@ -33,9 +33,9 @@
 
 ## 数据隔离与跨模块联动
 
-- 公开主页**仅暴露**：`username`、`displayName`、`bio`、`avatarUrl`、`readmeMd`、`isDemo`、注册时间、公开书目统计（在售/已售数量）与**在售**二手书列表。绝不暴露 `user.id`、课表、收藏或已下架书目。
+- 公开主页**仅暴露**：`username`、`displayName`、`bio`、`avatarUrl`、`readmeMd`、`isDemo`、注册时间、公开在售/已售统计与**在售闲置**列表（含二手书及其他分类）。绝不暴露 `user.id`、课表、收藏或已下架物品。
 - 跨模块联动：
-  - **二手书模块**：`GET /api/books` 与 `GET /api/books/:id` 保留 `publisher`（原 `username`，用于既有归属判断）并新增 `publisherName` 与 `publisherAvatarUrl`，详情弹窗可点击直达 `/u/:username`。
+  - **二手市集与实时 IM**：`GET /api/books`、`GET /api/books/:id` 与 `GET /api/chat/threads` 均关联 `users.display_name` 和 `users.avatar_key`，在商品详情及聊天窗口中同步展示头像、显示名与 `@username`；访问他人公开主页点击在售闲置时，也可直接点击「在线聊聊」发起实时私聊。
   - **备份与重置**：导出时携带 `profile` 字段；导入时兼容不含 `profile` 的旧版本备份；演示账号重置为 `sample` 时恢复示例主页。
   - **公共基础数据**：教学楼、教室与占用数据不受任何个人主页操作影响。
 

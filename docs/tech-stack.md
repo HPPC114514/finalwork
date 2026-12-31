@@ -33,7 +33,7 @@
 ### 业务逻辑层
 
 - Cloudflare Workers：承担全部 HTTP API 路由、参数校验、业务逻辑编排、错误处理与跨域控制。
-- Durable Objects（持久对象）：用于需要按实体强一致协调或并发串行化的场景，例如同一用户的课表冲突原子写入、自习室实时状态协调或二手书在售状态并发更新控制。当前 Worker 未启用 Durable Objects。
+- Durable Objects（持久对象）：已启用 `ChatRoom`（基于 `partyserver` + SQLite 存储 + WebSocket Hibernation），用于二手市集的买卖双方 1v1 实时私聊消息持久化与低成本推送。
 
 ### 数据管理层
 
@@ -41,7 +41,8 @@
 
 | 服务 | 定位 | 项目中的用途 |
 |---|---|---|
-| Cloudflare D1 | 关系型 SQL 数据库 | 用户、会话、课程、教学楼、教室及占用、二手书、收藏和个人偏好 |
+| Cloudflare D1 | 关系型 SQL 数据库 | 用户、会话、课程、教学楼、教室及占用、二手市集（`books` 表含 `category`）、收藏、私聊会话索引（`chat_threads`）和个人偏好 |
+| Cloudflare Durable Objects | 有状态实时协调与 SQLite 存储 | `ChatRoom`（`partyserver`）：按交易会话隔离的 1v1 实时聊天室与历史消息持久化 |
 | Cloudflare KV | 读多写少的键值存储 | 读取 semester:config 中的默认周次与作息时间表 |
 | Cloudflare R2 | 对象与静态资产存储 | 二手书封面和 JSON 备份快照。D1 的 books.cover_key 保存封面对象键 |
 

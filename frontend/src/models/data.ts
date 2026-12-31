@@ -10,6 +10,27 @@ export function minutes(s: string) {
 export const end = (n: number) => ends[n - 1];
 export const rules = ["每周", "单周", "双周"] as const;
 export const grades = ["全新", "九成新", "八成新", "七成及以下"] as const;
+export const marketCategories = [
+  { key: "book", label: "二手书", badge: "学 术 · 教 材" },
+  { key: "digital", label: "数码电子", badge: "数 码 · 电 子" },
+  { key: "daily", label: "生活日用", badge: "生 活 · 日 用" },
+  { key: "sports", label: "运动户外", badge: "运 动 · 户 外" },
+  { key: "other", label: "其他闲置", badge: "校 园 · 闲 置" },
+] as const;
+export type MarketCategory = (typeof marketCategories)[number]["key"];
+export const marketCategoryValues = [
+  "book",
+  "digital",
+  "daily",
+  "sports",
+  "other",
+] as const;
+export function categoryLabel(key?: string | null): string {
+  return marketCategories.find((c) => c.key === key)?.label ?? "二手书";
+}
+export function categoryBadge(key?: string | null): string {
+  return marketCategories.find((c) => c.key === key)?.badge ?? "学 术 · 教 材";
+}
 export const course = z
   .object({
     id: required,
@@ -63,6 +84,7 @@ export function clash(a: Course, b: Course) {
 }
 export const book = z.object({
   id: required,
+  category: z.enum(marketCategoryValues).default("book"),
   name: required,
   author: z.string().trim(),
   subject: z.string().trim(),

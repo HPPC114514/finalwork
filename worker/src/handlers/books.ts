@@ -13,12 +13,13 @@ import {
 } from '../lib/http';
 import { type BookRow, insertBook, mapBook } from '../lib/records';
 import type { Router } from '../lib/router';
-import { BOOK_STATUSES, CONDITIONS, readBookInput } from '../lib/validators';
+import { BOOK_STATUSES, CONDITIONS, MARKET_CATEGORIES, readBookInput } from '../lib/validators';
 import { ensureUserSeeded } from '../seed';
 import { deleteCover } from './uploads';
 
 const SORTS = ['newest', 'price_asc', 'price_desc'] as const;
 const STATUS_FILTERS = ['all', ...BOOK_STATUSES] as const;
+const CATEGORY_FILTERS = ['all', ...MARKET_CATEGORIES] as const;
 
 const FROM_BOOKS = `FROM books b
   JOIN users u ON u.id = b.user_id
@@ -68,6 +69,7 @@ export async function deleteBookRecord(
     : env.DB.prepare('DELETE FROM books WHERE id = ?').bind(id);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM favorites WHERE target_type = 'book' AND target_id = ?").bind(id),
+    env.DB.prepare('DELETE FROM chat_threads WHERE item_id = ?').bind(id),
     deleteStmt,
   ]);
   if (coverKey) await deleteCover(env, coverKey);
@@ -93,6 +95,10 @@ export function registerBookRoutes(router: Router): void {
     if (!(STATUS_FILTERS as readonly string[]).includes(status)) {
       throw new ApiError(400, 'BAD_REQUEST', `参数 status 只能是 ${STATUS_FILTERS.join(' / ')} 之一`);
     }
+    const category = queryString(url, 'category') ?? 'all';
+    if (!(CATEGORY_FILTERS as readonly string[]).includes(category)) {
+      throw new ApiError(400, 'BAD_REQUEST', `参数 category 只能是 ${CATEGORY_FILTERS.join(' / ')} 之一`);
+    }
     const onlyFavorites = queryBool(url, 'onlyFavorites');
     const sort = queryString(url, 'sort') ?? 'newest';
     if (!(SORTS as readonly string[]).includes(sort)) {
@@ -102,6 +108,10 @@ export function registerBookRoutes(router: Router): void {
 
     const where: string[] = ["(b.status <> 'off_shelf' OR b.user_id = ?)"];
     const binds: unknown[] = [user.id];
+    if (category !== 'all') {
+      where.push('b.category = ?');
+      binds.push(category);
+    }
     if (keyword) {
       where.push('(b.title LIKE ? OR b.author LIKE ? OR b.course_name LIKE ?)');
       binds.push(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`);
@@ -164,11 +174,12 @@ export function registerBookRoutes(router: Router): void {
     const now = new Date().toISOString();
     await env.DB.prepare(
       `UPDATE books
-       SET title = ?, author = ?, course_name = ?, price = ?, condition = ?, contact = ?,
+       SET category = ?, title = ?, author = ?, course_name = ?, price = ?, condition = ?, contact = ?,
            description = ?, cover_key = ?, updated_at = ?
        WHERE id = ? AND user_id = ?`,
     )
       .bind(
+        input.category,
         input.title,
         input.author,
         input.courseName,

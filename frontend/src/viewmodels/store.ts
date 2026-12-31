@@ -36,12 +36,17 @@ setInterval(() => (now.value = new Date()), 15000);
 export const today = computed(() => now.value.getDay() || 7);
 export const toast = ref(""),
   toastSeq = ref(0);
+export const loginTrigger = ref(0);
 let timer: number;
 export function notify(s: string) {
   toast.value = s;
   toastSeq.value++;
   clearTimeout(timer);
   timer = window.setTimeout(() => (toast.value = ""), 2700);
+}
+export function requestLogin(tip?: string) {
+  if (tip) notify(tip);
+  loginTrigger.value++;
 }
 watchEffect(() =>
   document.documentElement.classList.toggle("dark", data.value.dark),

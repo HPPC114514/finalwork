@@ -14,5 +14,8 @@
   "devDependencies": {
     "typescript": "^5.8.0",
     "wrangler": "4.170.0"
+  },
+  "dependencies": {
+    "partyserver": "^0.5.10"
   }
 }

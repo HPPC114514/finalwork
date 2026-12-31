@@ -1,7 +1,9 @@
+import { routePartykitRequest } from 'partyserver';
 import { registerAdminRoutes } from './handlers/admin';
 import { registerAuthRoutes } from './handlers/auth';
 import { registerBackupRoutes } from './handlers/backup';
 import { registerBookRoutes } from './handlers/books';
+import { authenticateChatConnection, registerChatRoutes } from './handlers/chat';
 import { registerClassroomRoutes } from './handlers/classrooms';
 import { registerConfigRoutes } from './handlers/config';
 import { registerCourseRoutes } from './handlers/courses';
@@ -13,11 +15,14 @@ import { resolveCurrentUser } from './lib/auth';
 import { ApiError, fail } from './lib/http';
 import { createRouter } from './lib/router';
 
+export { ChatRoom } from './durable/chat-room';
+
 const router = createRouter();
 registerAuthRoutes(router);
 registerAdminRoutes(router);
 registerCourseRoutes(router);
 registerBookRoutes(router);
+registerChatRoutes(router);
 registerClassroomRoutes(router);
 registerFavoriteRoutes(router);
 registerPreferenceRoutes(router);
@@ -52,6 +57,14 @@ export default {
     try {
       if (request.method === 'OPTIONS') {
         response = new Response(null, { status: 204 });
+      } else if (url.pathname.startsWith('/api/parties/')) {
+        const partyResponse = await routePartykitRequest(request, env, {
+          prefix: 'api/parties',
+          onBeforeConnect: (req, lobby) => authenticateChatConnection(req, env, lobby.name),
+          onBeforeRequest: () => new Response('Method Not Allowed', { status: 405 }),
+        });
+        if (!partyResponse) throw new ApiError(404, 'NOT_FOUND', '接口不存在');
+        response = partyResponse;
       } else {
         const matched = url.pathname.startsWith('/api/') ? router.match(request.method, url.pathname) : null;
         if (!matched) throw new ApiError(404, 'NOT_FOUND', '接口不存在');
@@ -63,7 +76,8 @@ export default {
       response = fail(error);
     }
 
-    applyCors(response, request);
+    // WebSocket 101 升级响应头部不可修改，跳过 CORS 改写
+    if (response.status !== 101) applyCors(response, request);
     console.log(
       JSON.stringify({
         level: 'info',

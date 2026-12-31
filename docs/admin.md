@@ -27,7 +27,7 @@
 | `GET /api/admin/overview` | 返回全站统计数字、当前学期配置与 `configCustomized` 标记 |
 | `PUT /api/admin/config` | 校验并写入 KV 键 `semester:config`（`currentWeek` 为 1～20，`sections` 为 1～20 节） |
 | `DELETE /api/admin/config` | 删除 KV 键 `semester:config` 并恢复默认配置 |
-| `GET /api/admin/books` | 分页查询全站书目（含已下架），支持 `q` 和 `status` |
+| `GET /api/admin/books` | 分页查询全站二手市集物品（含已下架），支持 `category`、`q` 和 `status` |
 | `PATCH /api/admin/books/:id/status` | 切换任意书目状态（`on_sale`、`sold`、`off_shelf`） |
 | `DELETE /api/admin/books/:id` | 删除书目及对应收藏，并清理其 R2 封面 |
 | `GET /api/admin/buildings` | 查询教学楼及各楼教室数 |

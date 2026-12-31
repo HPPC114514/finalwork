@@ -11,6 +11,7 @@ export interface CourseInput {
 }
 
 export interface BookInput {
+  category: string;
   title: string;
   author: string | null;
   courseName: string | null;
@@ -55,6 +56,7 @@ export interface CourseRow {
 export interface BookRow {
   id: string;
   user_id: string;
+  category?: string | null;
   title: string;
   author: string | null;
   course_name: string | null;
@@ -118,6 +120,7 @@ export function mapCourse(row: CourseRow) {
 export function mapBook(row: BookRow) {
   return {
     id: row.id,
+    category: row.category || 'book',
     title: row.title,
     author: row.author,
     courseName: row.course_name,
@@ -194,11 +197,12 @@ export function insertBook(
   updatedAt: string = createdAt,
 ): D1PreparedStatement {
   return env.DB.prepare(
-    `INSERT INTO books (id, user_id, title, author, course_name, price, condition, contact, description, cover_key, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO books (id, user_id, category, title, author, course_name, price, condition, contact, description, cover_key, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     id,
     userId,
+    input.category || 'book',
     input.title,
     input.author,
     input.courseName,

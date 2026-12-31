@@ -38,7 +38,7 @@ try {
   await p.locator(".hero").waitFor();
   for (const width of [1366, 390, 320, 820, 1024]) {
     await p.setViewportSize({ width, height: 850 });
-    for (const t of ["课程表", "自习室", "二手书"]) {
+    for (const t of ["课程表", "自习室", "二手市集", "主页"]) {
       await p.locator("nav").getByText(t).click();
       await p.waitForTimeout(120);
       assert(
@@ -81,9 +81,10 @@ try {
   await p.locator("dialog .tag").first().waitFor();
   assert.equal(await p.locator("dialog .tag").count(), 12);
   await button("关闭");
-  await nav("二手书");
+  await nav("二手市集");
+  await p.getByRole("tab", { name: "二手书" }).click();
   await click("发布书目");
-  await fill(["测试书", "作者", "测试课", "contact", "10"]);
+  await fill(["测试书", "contact", "作者", "测试课", "10"]);
   await p.locator("textarea").fill("无笔记");
   await p.locator("input[type=file]").setInputFiles({
     name: "cover.png",
@@ -95,7 +96,7 @@ try {
   await p.locator("dialog img").first().waitFor();
   const visitor = await browser.newPage();
   await visitor.goto(p.url());
-  await visitor.locator("nav").getByText("二手书").click();
+  await visitor.locator("nav").getByText("二手市集").click();
   await visitor.getByText("测试书", { exact: true }).first().click();
   await visitor.getByText("复制联系方式").waitFor();
   assert.equal(await visitor.locator("dialog").getByText("编辑").count(), 0);
@@ -123,7 +124,7 @@ try {
   await p.getByText(/导入成功/).waitFor();
   await button("关闭");
   await click("测试书");
-  await click("删除书目");
+  await click("删除");
   await p.locator("dialog").waitFor({ state: "detached" });
   await button("切换主题");
   await p.locator("html.dark").waitFor();
@@ -136,7 +137,7 @@ try {
   await p.locator(".account").getByText(username).waitFor();
   await p.locator("html.dark").waitFor();
   await p.setViewportSize({ width: 390, height: 800 });
-  await nav("二手书");
+  await nav("二手市集");
   await click("筛选");
   await p.locator("dialog input[type=checkbox]").check();
   await click("查看 0 条结果");

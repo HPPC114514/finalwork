@@ -170,6 +170,29 @@ const checks = [
       };
     },
   },
+  {
+    name: '二手市集路由回退（/market）',
+    path: '/market',
+    validate({ response, contentType }) {
+      if (response.status !== 200 || !contentType.includes('text/html')) {
+        return { ok: false, message: `期望 HTTP 200 text/html，实际 ${response.status} ${contentType}` };
+      }
+      return { ok: true, message: 'HTTP 200，/market 已返回 SPA 入口' };
+    },
+  },
+  {
+    name: '私聊会话接口边界（/api/chat/threads）',
+    path: '/api/chat/threads',
+    validate({ response, json }) {
+      if (response.status !== 200 || json?.error !== null || json?.data?.authenticated !== false) {
+        return {
+          ok: false,
+          message: `期望 HTTP 200 且 data.authenticated = false，实际 ${response.status}`,
+        };
+      }
+      return { ok: true, message: 'HTTP 200，演示账号默认未登录私聊' };
+    },
+  },
 ];
 
 let failed = 0;

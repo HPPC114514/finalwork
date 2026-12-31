@@ -9,6 +9,7 @@ import {
   FileUp,
   ImagePlus,
   LayoutTemplate,
+  MessageSquare,
   Trash2,
   UserRound,
 } from "@lucide/vue";
@@ -16,7 +17,8 @@ import Avatar from "../components/Avatar.vue";
 import Cover from "../components/Cover.vue";
 import MarkdownView from "../components/MarkdownView.vue";
 import Modal from "../components/Modal.vue";
-import type { Book } from "../models/data";
+import { categoryLabel, type Book } from "../models/data";
+import { useChat } from "../viewmodels/chat";
 import { useProfile } from "../viewmodels/profile";
 import { notify } from "../viewmodels/store";
 
@@ -49,6 +51,12 @@ const {
 } = useProfile(targetUsername);
 
 const selectedBook = ref<Book>();
+const { startChatForItem } = useChat();
+
+function chatWithSeller(itemId: string) {
+  selectedBook.value = undefined;
+  void startChatForItem(itemId);
+}
 
 watch(
   () => route.fullPath,
@@ -97,7 +105,7 @@ async function copyContact(contact: string) {
     <p>未找到该用户的个人主页。</p>
     <div class="flex justify-center gap-3">
       <RouterLink class="btn primary" to="/profile">回到我的主页</RouterLink>
-      <RouterLink class="btn" to="/books">去逛二手书</RouterLink>
+      <RouterLink class="btn" to="/market">去逛二手市集</RouterLink>
     </div>
   </div>
   <div v-else-if="errorMsg && !data" class="empty stack">
@@ -124,8 +132,8 @@ async function copyContact(contact: string) {
       </p>
 
       <div class="profile-meta">
-        <span>在售 <strong>{{ data.stats.onSaleBooks }}</strong> 本</span>
-        <span>已售 <strong>{{ data.stats.soldBooks }}</strong> 本</span>
+        <span>在售 <strong>{{ data.stats.onSaleBooks }}</strong> 件</span>
+        <span>已售 <strong>{{ data.stats.soldBooks }}</strong> 件</span>
         <span v-if="joinedDate">加入于 {{ joinedDate }}</span>
       </div>
 
@@ -307,20 +315,30 @@ async function copyContact(contact: string) {
 
         <section class="stack">
           <div class="profile-section-head">
-            <h3>在售二手书（{{ books.length }}）</h3>
-            <RouterLink class="link" to="/books">查看全部二手书</RouterLink>
+            <h3>在售闲置（{{ books.length }}）</h3>
+            <RouterLink class="link" to="/market">查看全部市集</RouterLink>
           </div>
           <div v-if="!books.length" class="empty">
-            暂无在售二手书
+            暂无在售闲置
           </div>
           <div v-else class="shelf">
             <article class="book panel" v-for="b in books" :key="b.id">
               <button class="bookInfo" @click="selectedBook = b">
                 <Cover :book="b" />
                 <div class="min-w-0">
-                  <h3 class="truncate">{{ b.name }}</h3>
+                  <div class="flex items-center gap-2">
+                    <span class="tag 未开放 shrink-0">{{
+                      categoryLabel(b.category)
+                    }}</span>
+                    <h3 class="truncate">{{ b.name }}</h3>
+                  </div>
                   <p class="truncate">
-                    {{ [b.author, b.subject].filter(Boolean).join(" · ") }}
+                    {{
+                      b.category === "book"
+                        ? [b.author, b.subject].filter(Boolean).join(" · ") ||
+                          "二手教材"
+                        : b.description || "校内闲置"
+                    }}
                   </p>
                   <div class="flex gap-2 items-center mt-2">
                     <strong>¥{{ b.price }}</strong>
@@ -342,8 +360,13 @@ async function copyContact(contact: string) {
     >
       <div class="stack">
         <Cover :book="selectedBook" />
-        <h3>¥{{ selectedBook.price }} · {{ selectedBook.grade }} · 在售</h3>
-        <p>
+        <h3>
+          <span class="tag 未开放">{{
+            categoryLabel(selectedBook.category)
+          }}</span>
+          ¥{{ selectedBook.price }} · {{ selectedBook.grade }} · 在售
+        </h3>
+        <p v-if="selectedBook.category === 'book'">
           {{
             [selectedBook.author, selectedBook.subject]
               .filter(Boolean)
@@ -352,9 +375,24 @@ async function copyContact(contact: string) {
         </p>
         <div>{{ selectedBook.description }}</div>
         <p>联系方式　{{ selectedBook.contact }}</p>
-        <button class="btn primary" @click="copyContact(selectedBook.contact)">
-          <Copy />复制联系方式
-        </button>
+        <div class="detail-cta-row">
+          <button
+            v-if="!selectedBook.mine"
+            class="btn primary flex-1"
+            type="button"
+            @click="chatWithSeller(selectedBook.id)"
+          >
+            <MessageSquare />在线聊聊
+          </button>
+          <button
+            class="btn flex-1"
+            :class="{ primary: selectedBook.mine }"
+            type="button"
+            @click="copyContact(selectedBook.contact)"
+          >
+            <Copy />复制联系方式
+          </button>
+        </div>
       </div>
     </Modal>
   </div>

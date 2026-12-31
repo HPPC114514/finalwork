@@ -1,5 +1,6 @@
 [
   {
+    "category": "book",
     "title": "高等数学（第七版）上册",
     "author": "同济大学数学科学学院",
     "courseName": "高等数学",
@@ -11,6 +12,7 @@
     "status": "on_sale"
   },
   {
+    "category": "book",
     "title": "数据结构（C 语言版）",
     "author": "严蔚敏",
     "courseName": "数据结构",
@@ -22,6 +24,7 @@
     "status": "on_sale"
   },
   {
+    "category": "book",
     "title": "大学英语综合教程 1",
     "author": "李荫华",
     "courseName": "大学英语",
@@ -31,5 +34,29 @@
     "description": "示例数据：已售示例。",
     "coverKey": null,
     "status": "sold"
+  },
+  {
+    "category": "digital",
+    "title": "蓝牙降噪耳机（附充电线）",
+    "author": null,
+    "courseName": null,
+    "price": 120,
+    "condition": "九成新",
+    "contact": "微信：demo_digital",
+    "description": "示例数据：续航正常，已消毒清洁，支持校内当面验货。",
+    "coverKey": null,
+    "status": "on_sale"
+  },
+  {
+    "category": "daily",
+    "title": "折叠护眼台灯",
+    "author": null,
+    "courseName": null,
+    "price": 25,
+    "condition": "八成新",
+    "contact": "微信：demo_lamp",
+    "description": "示例数据：三档调光，USB 充电，宿舍书桌适用。",
+    "coverKey": null,
+    "status": "on_sale"
   }
 ]

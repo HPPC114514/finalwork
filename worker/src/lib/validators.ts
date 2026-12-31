@@ -3,6 +3,8 @@ import type { BookInput, CourseInput, Preferences, ProfileInput } from './record
 
 export const PARITY = ['every', 'odd', 'even'] as const;
 export const CONDITIONS = ['全新', '九成新', '八成新', '七成及以下'] as const;
+export const MARKET_CATEGORIES = ['book', 'digital', 'daily', 'sports', 'other'] as const;
+export type MarketCategory = (typeof MARKET_CATEGORIES)[number];
 export const BOOK_STATUSES = ['on_sale', 'sold', 'off_shelf'] as const;
 export const TARGET_TYPES = ['classroom', 'book'] as const;
 export const THEMES = ['light', 'dark'] as const;
@@ -63,13 +65,29 @@ export function readCourseInput(body: Record<string, unknown>, maxSection: numbe
 
 export function readBookInput(body: Record<string, unknown>): BookInput {
   const issues: Issue[] = [];
-  const title = readString(body, 'title', issues, { required: true, max: 100, label: '书名' });
+  const rawCategory = body.category;
+  let category: MarketCategory = 'book';
+  if (rawCategory !== undefined && rawCategory !== null && rawCategory !== '') {
+    if (typeof rawCategory !== 'string' || !(MARKET_CATEGORIES as readonly string[]).includes(rawCategory)) {
+      issues.push({ field: 'category', message: `分类只能是 ${MARKET_CATEGORIES.join(' / ')} 之一` });
+    } else {
+      category = rawCategory as MarketCategory;
+    }
+  }
+  const title = readString(body, 'title', issues, {
+    required: true,
+    max: 100,
+    label: category === 'book' ? '书名' : '物品名称',
+  });
   const author = readString(body, 'author', issues, { max: 100, label: '作者' });
   const courseName = readString(body, 'courseName', issues, { max: 100, label: '对应课程' });
   const price = readNumber(body, 'price', issues, { required: true, min: 0, max: MAX_BOOK_PRICE, label: '售价' });
   const condition = readEnum(body, 'condition', issues, CONDITIONS, { required: true, label: '成色' });
   const contact = readString(body, 'contact', issues, { required: true, max: 100, label: '联系方式' });
-  const description = readString(body, 'description', issues, { max: 1000, label: '书况描述' });
+  const description = readString(body, 'description', issues, {
+    max: 1000,
+    label: category === 'book' ? '书况描述' : '物品描述',
+  });
   const coverKey = readString(body, 'coverKey', issues, { max: 200, label: '封面图' });
 
   if (coverKey !== null && !COVER_KEY_PATTERN.test(coverKey)) {
@@ -78,9 +96,10 @@ export function readBookInput(body: Record<string, unknown>): BookInput {
   throwIfIssues(issues);
 
   return {
+    category,
     title: title as string,
-    author,
-    courseName,
+    author: category === 'book' ? author : null,
+    courseName: category === 'book' ? courseName : null,
     price: Math.round((price as number) * 100) / 100,
     condition: condition as string,
     contact: contact as string,

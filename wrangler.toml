@@ -45,6 +45,15 @@ id = "00000000000000000000000000000000"
 binding = "BUCKET"
 bucket_name = "finalwork-assets"
 
+# 二手市集实时私聊：基于 partyserver + SQLite Durable Objects（支持 WebSocket Hibernation）
+[[durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "ChatRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChatRoom"]
+
 # 日志与追踪：配合 worker/src/index.ts 的结构化 JSON 日志
 [observability]
 enabled = true

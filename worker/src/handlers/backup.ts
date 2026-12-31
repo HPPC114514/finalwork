@@ -42,6 +42,7 @@ const R2_DELETE_CHUNK = 1000;
 function mapBookForBackup(row: BookRow) {
   return {
     id: row.id,
+    category: row.category || 'book',
     title: row.title,
     author: row.author,
     courseName: row.course_name,
@@ -192,6 +193,7 @@ export async function resetUserData(env: Env, userId: string, mode: (typeof RESE
   // 只清指定账号个人数据；公共基础表不参与
   await env.DB.batch([
     env.DB.prepare('DELETE FROM favorites WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM chat_threads WHERE buyer_id = ? OR seller_id = ?').bind(userId, userId),
     env.DB.prepare('DELETE FROM books WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM courses WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM preferences WHERE user_id = ?').bind(userId),
@@ -297,6 +299,9 @@ export function registerBackupRoutes(router: Router): void {
     // 导入恢复：先清空当前账号个人数据，再按备份重建；公共基础表不参与
     const statements: D1PreparedStatement[] = [
       env.DB.prepare('DELETE FROM favorites WHERE user_id = ?').bind(user.id),
+      env.DB.prepare('DELETE FROM chat_threads WHERE item_id IN (SELECT id FROM books WHERE user_id = ?)').bind(
+        user.id,
+      ),
       env.DB.prepare('DELETE FROM books WHERE user_id = ?').bind(user.id),
       env.DB.prepare('DELETE FROM courses WHERE user_id = ?').bind(user.id),
       env.DB.prepare('DELETE FROM preferences WHERE user_id = ?').bind(user.id),

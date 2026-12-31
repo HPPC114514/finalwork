@@ -2,7 +2,7 @@
 import { ref, watch } from "vue";
 import {
   CalendarDays,
-  BookOpen,
+  Store,
   School,
   GraduationCap,
   Sun,
@@ -26,6 +26,7 @@ import {
   ready,
   failure,
   generation,
+  loginTrigger,
   message,
   run,
   data,
@@ -37,9 +38,20 @@ import {
   reset,
   now,
 } from "./viewmodels/store";
+import { useChat } from "./viewmodels/chat";
 import Avatar from "./components/Avatar.vue";
+import ChatModal from "./components/ChatModal.vue";
 import Modal from "./components/Modal.vue";
 void initialize();
+const { refreshThreads } = useChat();
+watch(ready, (isReady) => {
+  if (isReady && account.value && !account.value.isDemo) {
+    void refreshThreads();
+  }
+});
+watch(loginTrigger, () => {
+  accountMenu();
+});
 const notice = ref<HTMLElement>();
 watch(
   [toast, toastSeq],
@@ -102,11 +114,11 @@ function accountMenu() {
       </div>
       <nav>
         <RouterLink
-          v-for="(path, i) in ['/', '/rooms', '/books', '/profile']"
+          v-for="(path, i) in ['/', '/rooms', '/market', '/profile']"
           :key="path"
           :to="path"
-          ><component :is="[CalendarDays, School, BookOpen, UserRound][i]" />{{
-            ["课程表", "自习室", "二手书", "主页"][i]
+          ><component :is="[CalendarDays, School, Store, UserRound][i]" />{{
+            ["课程表", "自习室", "二手市集", "主页"][i]
           }}</RouterLink
         >
       </nav>
@@ -225,6 +237,7 @@ function accountMenu() {
       </form></Modal
     >
   </template>
+  <ChatModal />
   <Teleport :to="'body'"
     ><div popover="manual" ref="notice" class="toast" role="status">
       {{ toast }}
