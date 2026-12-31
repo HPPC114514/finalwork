@@ -56,6 +56,22 @@ async function assertCover(env: Env, coverKey: string | null, userId: string): P
   }
 }
 
+export async function deleteBookRecord(
+  env: Env,
+  id: string,
+  coverKey: string | null,
+  userId?: string,
+): Promise<void> {
+  const deleteStmt = userId
+    ? env.DB.prepare('DELETE FROM books WHERE id = ? AND user_id = ?').bind(id, userId)
+    : env.DB.prepare('DELETE FROM books WHERE id = ?').bind(id);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM favorites WHERE target_type = 'book' AND target_id = ?").bind(id),
+    deleteStmt,
+  ]);
+  if (coverKey) await deleteCover(env, coverKey);
+}
+
 export function registerBookRoutes(router: Router): void {
   router.get('/api/books', async ({ env, url, user }) => {
     await ensureUserSeeded(env, user);
@@ -190,12 +206,7 @@ export function registerBookRoutes(router: Router): void {
   router.delete('/api/books/:id', async ({ env, params, user }) => {
     const existing = await findBook(env, params.id, user.id);
     assertPublisher(existing, user.id);
-
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM favorites WHERE target_type = 'book' AND target_id = ?").bind(params.id),
-      env.DB.prepare('DELETE FROM books WHERE id = ? AND user_id = ?').bind(params.id, user.id),
-    ]);
-    if (existing.cover_key) await deleteCover(env, existing.cover_key);
+    await deleteBookRecord(env, params.id, existing.cover_key, user.id);
     return ok({ deleted: true });
   });
 }

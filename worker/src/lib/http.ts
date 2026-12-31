@@ -98,11 +98,12 @@ export function readString(
   return value;
 }
 
-export function readInt(
+function readNum(
   body: Record<string, unknown>,
   field: string,
   issues: Issue[],
-  options: FieldOptions = {},
+  options: FieldOptions,
+  integer: boolean,
 ): number | null {
   const label = options.label ?? field;
   const raw = body[field];
@@ -111,18 +112,26 @@ export function readInt(
     return null;
   }
   // 请求体只接受 JSON number：布尔值、数组与数字字符串不再隐式转换
-  if (typeof raw !== 'number' || !Number.isInteger(raw)) {
-    issues.push({ field, message: `${label}必须是整数` });
+  if (typeof raw !== 'number' || (integer ? !Number.isInteger(raw) : !Number.isFinite(raw))) {
+    issues.push({ field, message: `${label}必须是${integer ? '整数' : '数字'}` });
     return null;
   }
-  const value = raw;
-  if (options.min !== undefined && value < options.min) {
+  if (options.min !== undefined && raw < options.min) {
     issues.push({ field, message: `${label}不能小于 ${options.min}` });
   }
-  if (options.max !== undefined && value > options.max) {
+  if (options.max !== undefined && raw > options.max) {
     issues.push({ field, message: `${label}不能大于 ${options.max}` });
   }
-  return value;
+  return raw;
+}
+
+export function readInt(
+  body: Record<string, unknown>,
+  field: string,
+  issues: Issue[],
+  options: FieldOptions = {},
+): number | null {
+  return readNum(body, field, issues, options, true);
 }
 
 export function readNumber(
@@ -131,25 +140,7 @@ export function readNumber(
   issues: Issue[],
   options: FieldOptions = {},
 ): number | null {
-  const label = options.label ?? field;
-  const raw = body[field];
-  if (isEmpty(raw)) {
-    if (options.required) issues.push({ field, message: `${label}不能为空` });
-    return null;
-  }
-  // 请求体只接受 JSON number：布尔值、数组与数字字符串不再隐式转换
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-    issues.push({ field, message: `${label}必须是数字` });
-    return null;
-  }
-  const value = raw;
-  if (options.min !== undefined && value < options.min) {
-    issues.push({ field, message: `${label}不能小于 ${options.min}` });
-  }
-  if (options.max !== undefined && value > options.max) {
-    issues.push({ field, message: `${label}不能大于 ${options.max}` });
-  }
-  return value;
+  return readNum(body, field, issues, options, false);
 }
 
 export function readEnum(
@@ -179,11 +170,18 @@ export function queryString(url: URL, key: string): string | null {
   return value === '' ? null : value;
 }
 
-export function queryInt(url: URL, key: string, options: { min?: number; max?: number } = {}): number | null {
+function queryNum(
+  url: URL,
+  key: string,
+  options: { min?: number; max?: number },
+  integer: boolean,
+): number | null {
   const raw = queryString(url, key);
   if (raw === null) return null;
   const value = Number(raw);
-  if (!Number.isInteger(value)) throw new ApiError(400, 'BAD_REQUEST', `参数 ${key} 必须是整数`);
+  if (integer ? !Number.isInteger(value) : !Number.isFinite(value)) {
+    throw new ApiError(400, 'BAD_REQUEST', `参数 ${key} 必须是${integer ? '整数' : '数字'}`);
+  }
   if (options.min !== undefined && value < options.min) {
     throw new ApiError(400, 'BAD_REQUEST', `参数 ${key} 不能小于 ${options.min}`);
   }
@@ -193,18 +191,12 @@ export function queryInt(url: URL, key: string, options: { min?: number; max?: n
   return value;
 }
 
+export function queryInt(url: URL, key: string, options: { min?: number; max?: number } = {}): number | null {
+  return queryNum(url, key, options, true);
+}
+
 export function queryNumber(url: URL, key: string, options: { min?: number; max?: number } = {}): number | null {
-  const raw = queryString(url, key);
-  if (raw === null) return null;
-  const value = Number(raw);
-  if (!Number.isFinite(value)) throw new ApiError(400, 'BAD_REQUEST', `参数 ${key} 必须是数字`);
-  if (options.min !== undefined && value < options.min) {
-    throw new ApiError(400, 'BAD_REQUEST', `参数 ${key} 不能小于 ${options.min}`);
-  }
-  if (options.max !== undefined && value > options.max) {
-    throw new ApiError(400, 'BAD_REQUEST', `参数 ${key} 不能大于 ${options.max}`);
-  }
-  return value;
+  return queryNum(url, key, options, false);
 }
 
 export function queryBool(url: URL, key: string): boolean {

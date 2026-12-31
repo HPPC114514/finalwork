@@ -8,7 +8,7 @@ import {
   verifyAdminSecret,
 } from '../lib/admin';
 import { DEMO_USER_ID } from '../lib/auth';
-import { DEFAULT_CONFIG, getSemesterConfig, type SectionTime, type SemesterConfig } from '../lib/config';
+import { CONFIG_KEY, DEFAULT_CONFIG, getSemesterConfig, type SectionTime, type SemesterConfig } from '../lib/config';
 import {
   ApiError,
   type Issue,
@@ -21,20 +21,25 @@ import {
   readString,
   throwIfIssues,
 } from '../lib/http';
-import { type BookRow, mapBook } from '../lib/records';
+import { type BookRow, countOf, mapBook } from '../lib/records';
 import type { Router } from '../lib/router';
 import { BOOK_STATUSES } from '../lib/validators';
-import { ensurePublicData, seedSampleData } from '../seed';
+import { ensurePublicData } from '../seed';
+import { resetUserData } from './backup';
+import { deleteBookRecord } from './books';
 import { deleteCover } from './uploads';
 
-const CONFIG_KEY = 'semester:config';
 const STATUS_FILTERS = ['all', ...BOOK_STATUSES] as const;
 const RESET_MODES = ['empty', 'sample'] as const;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const OPEN_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
 
-function countOf(result: D1Result): number {
-  return (result.results[0] as { total: number }).total;
+async function findBuilding(env: Env, id: string): Promise<{ id: string; name: string }> {
+  const building = await env.DB.prepare('SELECT id, name FROM buildings WHERE id = ?')
+    .bind(id)
+    .first<{ id: string; name: string }>();
+  if (!building) throw new ApiError(404, 'NOT_FOUND', '所属教学楼不存在');
+  return building;
 }
 
 function parseSemesterConfig(body: Record<string, unknown>): SemesterConfig {
@@ -299,11 +304,7 @@ export function registerAdminRoutes(router: Router): void {
       .first<{ id: string; cover_key: string | null }>();
     if (!existing) throw new ApiError(404, 'NOT_FOUND', '书目不存在');
 
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM favorites WHERE target_type = 'book' AND target_id = ?").bind(params.id),
-      env.DB.prepare('DELETE FROM books WHERE id = ?').bind(params.id),
-    ]);
-    if (existing.cover_key) await deleteCover(env, existing.cover_key);
+    await deleteBookRecord(env, params.id, existing.cover_key);
     return ok({ id: params.id, deleted: true });
   });
 
@@ -393,10 +394,7 @@ export function registerAdminRoutes(router: Router): void {
     await ensurePublicData(env);
     const body = await readJsonBody(request);
     const input = readClassroomInput(body);
-    const building = await env.DB.prepare('SELECT id, name FROM buildings WHERE id = ?')
-      .bind(input.buildingId)
-      .first<{ id: string; name: string }>();
-    if (!building) throw new ApiError(404, 'NOT_FOUND', '所属教学楼不存在');
+    const building = await findBuilding(env, input.buildingId);
 
     const id = crypto.randomUUID();
     await env.DB.prepare(
@@ -427,10 +425,7 @@ export function registerAdminRoutes(router: Router): void {
 
     const body = await readJsonBody(request);
     const input = readClassroomInput(body);
-    const building = await env.DB.prepare('SELECT id, name FROM buildings WHERE id = ?')
-      .bind(input.buildingId)
-      .first<{ id: string; name: string }>();
-    if (!building) throw new ApiError(404, 'NOT_FOUND', '所属教学楼不存在');
+    const building = await findBuilding(env, input.buildingId);
 
     await env.DB.prepare(
       `UPDATE classrooms
@@ -501,30 +496,7 @@ export function registerAdminRoutes(router: Router): void {
     const mode = readEnum(body, 'mode', issues, RESET_MODES, { required: true, label: '重置方式' });
     throwIfIssues(issues);
 
-    const coverRows = await env.DB.prepare('SELECT cover_key FROM books WHERE user_id = ? AND cover_key IS NOT NULL')
-      .bind(DEMO_USER_ID)
-      .all<{ cover_key: string }>();
-    const [courseCount, bookCount, favoriteCount] = await env.DB.batch([
-      env.DB.prepare('SELECT COUNT(*) AS total FROM courses WHERE user_id = ?').bind(DEMO_USER_ID),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM books WHERE user_id = ?').bind(DEMO_USER_ID),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM favorites WHERE user_id = ?').bind(DEMO_USER_ID),
-    ]);
-
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM favorites WHERE user_id = ?').bind(DEMO_USER_ID),
-      env.DB.prepare('DELETE FROM books WHERE user_id = ?').bind(DEMO_USER_ID),
-      env.DB.prepare('DELETE FROM courses WHERE user_id = ?').bind(DEMO_USER_ID),
-      env.DB.prepare('DELETE FROM preferences WHERE user_id = ?').bind(DEMO_USER_ID),
-      env.DB.prepare('UPDATE users SET seeded = 1 WHERE id = ?').bind(DEMO_USER_ID),
-    ]);
-
-    for (const row of coverRows.results) await deleteCover(env, row.cover_key);
-    const seeded = mode === 'sample' ? await seedSampleData(env, DEMO_USER_ID) : { courses: 0, books: 0 };
-    return ok({
-      mode,
-      removed: { courses: countOf(courseCount), books: countOf(bookCount), favorites: countOf(favoriteCount) },
-      seeded,
-    });
+    return ok(await resetUserData(env, DEMO_USER_ID, mode as (typeof RESET_MODES)[number]));
   });
 
   router.delete('/api/admin/users/:id', async ({ request, env, params }) => {

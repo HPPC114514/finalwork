@@ -1,17 +1,55 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import {
-  Shield,
-  LogOut,
-  Plus,
-  Trash2,
-  Pencil,
-  RefreshCw,
-} from "@lucide/vue";
+import { Shield, LogOut, Plus, Trash2, Pencil, RefreshCw } from "@lucide/vue";
 import Modal from "../components/Modal.vue";
 import { useAdmin, type AdminTab } from "../viewmodels/admin";
 
-const admin = useAdmin();
+const {
+  checking,
+  configured,
+  authenticated,
+  loginError,
+  busy,
+  tab,
+  overview,
+  configWeek,
+  configSections,
+  books,
+  booksTotal,
+  bookQuery,
+  bookStatus,
+  buildings,
+  classrooms,
+  roomBuildingFilter,
+  roomQuery,
+  newBuildingName,
+  newBuildingSort,
+  users,
+  roomDialog,
+  editingRoomId,
+  roomError,
+  roomDraft,
+  checkAuth,
+  login,
+  logout,
+  addSection,
+  removeSection,
+  submitConfig,
+  restoreDefaultConfig,
+  searchBooks,
+  changeBookStatus,
+  removeBook,
+  addBuilding,
+  removeBuilding,
+  searchRooms,
+  openNewRoom,
+  openEditRoom,
+  submitRoom,
+  removeRoom,
+  resetDemo,
+  removeUser,
+} = useAdmin();
+
 const secretInput = ref("");
 
 const tabs: { key: AdminTab; label: string }[] = [
@@ -28,34 +66,33 @@ const statusLabel: Record<string, string> = {
 };
 
 async function handleLogin() {
-  const ok = await admin.login(secretInput.value);
-  if (ok) secretInput.value = "";
+  if (await login(secretInput.value)) secretInput.value = "";
 }
 
-onMounted(() => {
-  void admin.checkAuth();
-});
+onMounted(() => void checkAuth());
 </script>
 
 <template>
-  <section v-if="admin.checking.value" class="empty" role="status">
+  <section v-if="checking" class="empty" role="status">
     正在检查管理员会话…
   </section>
 
-  <section v-else-if="!admin.configured.value" class="panel admin-auth">
+  <section v-else-if="!configured" class="panel admin-auth">
     <div class="admin-auth-head">
       <Shield />
       <h2>尚未配置管理员密钥</h2>
     </div>
     <p>
-      请在 Cloudflare 控制台的 <strong>Workers &amp; Pages → Settings → Variables and secrets</strong> 中添加运行时 Secret
-      <code>ADMIN_SECRET</code>（本地开发可写入 <code>.dev.vars</code>），部署后再访问此页面。
+      请在 Cloudflare 控制台的
+      <strong>Workers &amp; Pages → Settings → Variables and secrets</strong>
+      中添加运行时 Secret <code>ADMIN_SECRET</code>（本地开发可写入
+      <code>.dev.vars</code>），部署后再访问此页面。
     </p>
-    <button class="btn" @click="admin.checkAuth"><RefreshCw />重新检查</button>
+    <button class="btn" @click="checkAuth"><RefreshCw />重新检查</button>
   </section>
 
   <form
-    v-else-if="!admin.authenticated.value"
+    v-else-if="!authenticated"
     class="panel admin-auth stack"
     @submit.prevent="handleLogin"
   >
@@ -75,8 +112,8 @@ onMounted(() => {
         placeholder="输入 ADMIN_SECRET"
       />
     </label>
-    <em v-if="admin.loginError.value">{{ admin.loginError.value }}</em>
-    <button class="btn primary" :disabled="admin.busy.value">登录后台</button>
+    <em v-if="loginError">{{ loginError }}</em>
+    <button class="btn primary" :disabled="busy">登录后台</button>
   </form>
 
   <section v-else class="stack admin-wrap">
@@ -86,56 +123,57 @@ onMounted(() => {
           v-for="item in tabs"
           :key="item.key"
           role="tab"
-          :aria-selected="admin.tab.value === item.key"
-          :class="{ on: admin.tab.value === item.key }"
-          @click="admin.tab.value = item.key"
+          :aria-selected="tab === item.key"
+          :class="{ on: tab === item.key }"
+          @click="tab = item.key"
         >
           {{ item.label }}
         </button>
       </div>
-      <button class="btn" :disabled="admin.busy.value" @click="admin.logout">
+      <button class="btn" :disabled="busy" @click="logout">
         <LogOut />退出后台
       </button>
     </div>
 
-    <template v-if="admin.tab.value === 'overview' && admin.overview.value">
+    <template v-if="tab === 'overview' && overview">
       <div class="admin-stats">
         <div class="panel admin-stat">
           <small>注册用户</small>
-          <strong>{{ admin.overview.value.stats.users }}</strong>
+          <strong>{{ overview.stats.users }}</strong>
         </div>
         <div class="panel admin-stat">
           <small>课程总数</small>
-          <strong>{{ admin.overview.value.stats.courses }}</strong>
+          <strong>{{ overview.stats.courses }}</strong>
         </div>
         <div class="panel admin-stat">
           <small>二手书（在售 / 已售 / 下架）</small>
-          <strong
-            >{{ admin.overview.value.stats.booksOnSale }} /
-            {{ admin.overview.value.stats.booksSold }} /
-            {{ admin.overview.value.stats.booksOffShelf }}</strong
-          >
+          <strong>
+            {{ overview.stats.booksOnSale }} / {{ overview.stats.booksSold }} /
+            {{ overview.stats.booksOffShelf }}
+          </strong>
         </div>
         <div class="panel admin-stat">
           <small>教学楼 / 教室</small>
-          <strong
-            >{{ admin.overview.value.stats.buildings }} /
-            {{ admin.overview.value.stats.classrooms }}</strong
-          >
+          <strong>
+            {{ overview.stats.buildings }} / {{ overview.stats.classrooms }}
+          </strong>
         </div>
       </div>
 
       <div class="panel admin-card stack">
         <div class="admin-card-head">
           <h3>学期与作息配置（KV）</h3>
-          <span class="tag" :class="admin.overview.value.configCustomized ? '空闲' : '未开放'">
-            {{ admin.overview.value.configCustomized ? "自定义配置" : "默认配置" }}
+          <span
+            class="tag"
+            :class="overview.configCustomized ? '空闲' : '未开放'"
+          >
+            {{ overview.configCustomized ? "自定义配置" : "默认配置" }}
           </span>
         </div>
         <label class="admin-week">
           全局当前周次（1～20）
           <input
-            v-model.number="admin.configWeek.value"
+            v-model.number="configWeek"
             type="number"
             min="1"
             max="20"
@@ -143,41 +181,51 @@ onMounted(() => {
         </label>
         <div class="admin-sections">
           <div
-            v-for="(s, idx) in admin.configSections.value"
+            v-for="(s, idx) in configSections"
             :key="idx"
             class="admin-section-row"
           >
             <span>第 {{ idx + 1 }} 节</span>
-            <input v-model="s.start" type="text" placeholder="08:00" maxlength="5" />
+            <input
+              v-model="s.start"
+              type="text"
+              placeholder="08:00"
+              maxlength="5"
+            />
             <span>至</span>
-            <input v-model="s.end" type="text" placeholder="08:45" maxlength="5" />
+            <input
+              v-model="s.end"
+              type="text"
+              placeholder="08:45"
+              maxlength="5"
+            />
             <button
               type="button"
               class="btn"
               aria-label="删除节次"
-              @click="admin.removeSection(idx)"
+              @click="removeSection(idx)"
             >
               <Trash2 />
             </button>
           </div>
         </div>
         <div class="admin-actions">
-          <button type="button" class="btn" @click="admin.addSection">
+          <button type="button" class="btn" @click="addSection">
             <Plus />添加节次
           </button>
           <button
             type="button"
             class="btn primary"
-            :disabled="admin.busy.value"
-            @click="admin.submitConfig"
+            :disabled="busy"
+            @click="submitConfig"
           >
             保存配置
           </button>
           <button
             type="button"
             class="btn"
-            :disabled="admin.busy.value || !admin.overview.value.configCustomized"
-            @click="admin.restoreDefaultConfig"
+            :disabled="busy || !overview.configCustomized"
+            @click="restoreDefaultConfig"
           >
             恢复默认
           </button>
@@ -191,16 +239,16 @@ onMounted(() => {
           <button
             type="button"
             class="btn"
-            :disabled="admin.busy.value"
-            @click="admin.resetDemo('sample')"
+            :disabled="busy"
+            @click="resetDemo('sample')"
           >
             恢复示例数据
           </button>
           <button
             type="button"
             class="btn danger"
-            :disabled="admin.busy.value"
-            @click="admin.resetDemo('empty')"
+            :disabled="busy"
+            @click="resetDemo('empty')"
           >
             清空演示数据
           </button>
@@ -208,29 +256,33 @@ onMounted(() => {
       </div>
     </template>
 
-    <template v-else-if="admin.tab.value === 'books'">
+    <template v-else-if="tab === 'books'">
       <div class="panel admin-card stack">
         <div class="admin-filter-row">
           <input
-            v-model="admin.bookQuery.value"
+            v-model="bookQuery"
             type="search"
             placeholder="搜索书名、作者、课程或发布者"
-            @keyup.enter="admin.searchBooks"
+            @keyup.enter="searchBooks"
           />
-          <select v-model="admin.bookStatus.value" class="compact" @change="admin.searchBooks">
+          <select
+            v-model="bookStatus"
+            class="compact"
+            @change="searchBooks"
+          >
             <option value="all">全部状态</option>
             <option value="on_sale">在售</option>
             <option value="sold">已售</option>
             <option value="off_shelf">已下架</option>
           </select>
-          <button class="btn primary" :disabled="admin.busy.value" @click="admin.searchBooks">
+          <button class="btn primary" :disabled="busy" @click="searchBooks">
             筛选
           </button>
         </div>
-        <small>共 {{ admin.booksTotal.value }} 条书目</small>
-        <div v-if="admin.books.value.length === 0" class="empty">暂无匹配书目</div>
+        <small>共 {{ booksTotal }} 条书目</small>
+        <div v-if="books.length === 0" class="empty">暂无匹配书目</div>
         <div v-else class="stack">
-          <div v-for="book in admin.books.value" :key="book.id" class="admin-row">
+          <div v-for="book in books" :key="book.id" class="admin-row">
             <div class="admin-row-main">
               <strong>{{ book.title }}</strong>
               <small>
@@ -253,9 +305,9 @@ onMounted(() => {
             <select
               class="compact"
               :value="book.status"
-              :disabled="admin.busy.value"
+              :disabled="busy"
               @change="
-                admin.changeBookStatus(
+                changeBookStatus(
                   book.id,
                   ($event.target as HTMLSelectElement).value as
                     | 'on_sale'
@@ -270,8 +322,8 @@ onMounted(() => {
             </select>
             <button
               class="btn danger"
-              :disabled="admin.busy.value"
-              @click="admin.removeBook(book)"
+              :disabled="busy"
+              @click="removeBook(book)"
             >
               <Trash2 />删除
             </button>
@@ -280,38 +332,38 @@ onMounted(() => {
       </div>
     </template>
 
-    <template v-else-if="admin.tab.value === 'rooms'">
+    <template v-else-if="tab === 'rooms'">
       <div class="panel admin-card stack">
         <h3>教学楼管理</h3>
         <div class="admin-filter-row">
           <input
-            v-model="admin.newBuildingName.value"
+            v-model="newBuildingName"
             type="text"
             placeholder="教学楼名称（如 逸夫楼）"
             maxlength="40"
           />
           <input
-            v-model.number="admin.newBuildingSort.value"
+            v-model.number="newBuildingSort"
             type="number"
             min="0"
             max="999"
             placeholder="排序"
             class="admin-sort-input"
           />
-          <button class="btn primary" :disabled="admin.busy.value" @click="admin.addBuilding">
+          <button class="btn primary" :disabled="busy" @click="addBuilding">
             <Plus />添加教学楼
           </button>
         </div>
         <div class="stack">
-          <div v-for="b in admin.buildings.value" :key="b.id" class="admin-row">
+          <div v-for="b in buildings" :key="b.id" class="admin-row">
             <div class="admin-row-main">
               <strong>{{ b.name }}</strong>
               <small>排序 {{ b.sortOrder }} / 教室 {{ b.classroomCount }} 间</small>
             </div>
             <button
               class="btn danger"
-              :disabled="admin.busy.value || b.classroomCount > 0"
-              @click="admin.removeBuilding(b)"
+              :disabled="busy || b.classroomCount > 0"
+              @click="removeBuilding(b)"
             >
               <Trash2 />删除
             </button>
@@ -322,48 +374,49 @@ onMounted(() => {
       <div class="panel admin-card stack">
         <div class="admin-card-head">
           <h3>教室管理</h3>
-          <button class="btn primary" @click="admin.openNewRoom">
+          <button class="btn primary" @click="openNewRoom">
             <Plus />添加教室
           </button>
         </div>
         <div class="admin-filter-row">
           <select
-            v-model="admin.roomBuildingFilter.value"
+            v-model="roomBuildingFilter"
             class="compact"
-            @change="admin.searchRooms"
+            @change="searchRooms"
           >
             <option value="">全部教学楼</option>
-            <option v-for="b in admin.buildings.value" :key="b.id" :value="b.id">
+            <option v-for="b in buildings" :key="b.id" :value="b.id">
               {{ b.name }}
             </option>
           </select>
           <input
-            v-model="admin.roomQuery.value"
+            v-model="roomQuery"
             type="search"
             placeholder="搜索教室号"
-            @keyup.enter="admin.searchRooms"
+            @keyup.enter="searchRooms"
           />
-          <button class="btn" :disabled="admin.busy.value" @click="admin.searchRooms">
+          <button class="btn" :disabled="busy" @click="searchRooms">
             筛选
           </button>
         </div>
-        <div v-if="admin.classrooms.value.length === 0" class="empty">暂无匹配教室</div>
+        <div v-if="classrooms.length === 0" class="empty">暂无匹配教室</div>
         <div v-else class="stack">
-          <div v-for="room in admin.classrooms.value" :key="room.id" class="admin-row">
+          <div v-for="room in classrooms" :key="room.id" class="admin-row">
             <div class="admin-row-main">
               <strong>{{ room.buildingName }} {{ room.roomNumber }}</strong>
               <small>
-                {{ room.floor }} 楼 / {{ room.capacity }} 座 / {{ room.openTime }} /
+                {{ room.floor }} 楼 / {{ room.capacity }} 座 /
+                {{ room.openTime }} /
                 {{ room.hasSocket ? "有插座" : "无插座" }}
               </small>
             </div>
-            <button class="btn" @click="admin.openEditRoom(room)">
+            <button class="btn" @click="openEditRoom(room)">
               <Pencil />编辑
             </button>
             <button
               class="btn danger"
-              :disabled="admin.busy.value"
-              @click="admin.removeRoom(room)"
+              :disabled="busy"
+              @click="removeRoom(room)"
             >
               <Trash2 />删除
             </button>
@@ -372,11 +425,11 @@ onMounted(() => {
       </div>
     </template>
 
-    <template v-else-if="admin.tab.value === 'users'">
+    <template v-else-if="tab === 'users'">
       <div class="panel admin-card stack">
-        <h3>用户列表（共 {{ admin.users.value.length }} 人）</h3>
+        <h3>用户列表（共 {{ users.length }} 人）</h3>
         <div class="stack">
-          <div v-for="u in admin.users.value" :key="u.id" class="admin-row">
+          <div v-for="u in users" :key="u.id" class="admin-row">
             <div class="admin-row-main">
               <strong>{{ u.username }}</strong>
               <small>
@@ -390,8 +443,8 @@ onMounted(() => {
             <button
               v-if="!u.isDemo"
               class="btn danger"
-              :disabled="admin.busy.value"
-              @click="admin.removeUser(u)"
+              :disabled="busy"
+              @click="removeUser(u)"
             >
               <Trash2 />删除
             </button>
@@ -402,35 +455,47 @@ onMounted(() => {
   </section>
 
   <Modal
-    v-if="admin.roomDialog.value"
-    :title="admin.editingRoomId.value ? '编辑教室' : '添加教室'"
-    @close="admin.roomDialog.value = false"
+    v-if="roomDialog"
+    :title="editingRoomId ? '编辑教室' : '添加教室'"
+    @close="roomDialog = false"
   >
-    <form class="fields" @submit.prevent="admin.submitRoom">
+    <form class="fields" @submit.prevent="submitRoom">
       <label>
         所属教学楼
-        <select v-model="admin.roomDraft.value.buildingId" required>
-          <option v-for="b in admin.buildings.value" :key="b.id" :value="b.id">
+        <select v-model="roomDraft.buildingId" required>
+          <option v-for="b in buildings" :key="b.id" :value="b.id">
             {{ b.name }}
           </option>
         </select>
       </label>
       <label>
         教室号
-        <input v-model="admin.roomDraft.value.roomNumber" required maxlength="20" />
+        <input v-model="roomDraft.roomNumber" required maxlength="20" />
       </label>
       <label>
         楼层
-        <input v-model.number="admin.roomDraft.value.floor" type="number" min="1" max="30" required />
+        <input
+          v-model.number="roomDraft.floor"
+          type="number"
+          min="1"
+          max="30"
+          required
+        />
       </label>
       <label>
         座位数
-        <input v-model.number="admin.roomDraft.value.capacity" type="number" min="1" max="1000" required />
+        <input
+          v-model.number="roomDraft.capacity"
+          type="number"
+          min="1"
+          max="1000"
+          required
+        />
       </label>
       <label>
         开放时间
         <input
-          v-model="admin.roomDraft.value.openTime"
+          v-model="roomDraft.openTime"
           required
           placeholder="07:00-22:30"
           maxlength="11"
@@ -439,7 +504,7 @@ onMounted(() => {
       <label>
         距宿舍（米）
         <input
-          v-model.number="admin.roomDraft.value.distanceDorm"
+          v-model.number="roomDraft.distanceDorm"
           type="number"
           min="0"
           max="10000"
@@ -449,7 +514,7 @@ onMounted(() => {
       <label>
         距图书馆（米）
         <input
-          v-model.number="admin.roomDraft.value.distanceLibrary"
+          v-model.number="roomDraft.distanceLibrary"
           type="number"
           min="0"
           max="10000"
@@ -457,15 +522,15 @@ onMounted(() => {
         />
       </label>
       <label class="admin-checkbox">
-        <input v-model="admin.roomDraft.value.hasSocket" type="checkbox" />
+        <input v-model="roomDraft.hasSocket" type="checkbox" />
         有电源插座
       </label>
-      <em v-if="admin.roomError.value" class="actions">{{ admin.roomError.value }}</em>
+      <em v-if="roomError" class="actions">{{ roomError }}</em>
       <div class="actions">
-        <button type="submit" class="btn primary" :disabled="admin.busy.value">
+        <button type="submit" class="btn primary" :disabled="busy">
           保存教室
         </button>
-        <button type="button" class="btn" @click="admin.roomDialog.value = false">
+        <button type="button" class="btn" @click="roomDialog = false">
           取消
         </button>
       </div>

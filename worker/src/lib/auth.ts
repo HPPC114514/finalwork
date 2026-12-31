@@ -23,7 +23,7 @@ function mapUser(row: UserRow): User {
   return { id: row.id, username: row.username, isDemo: row.is_demo === 1, seeded: row.seeded === 1 };
 }
 
-function toHex(buffer: ArrayBuffer): string {
+export function toHex(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer))
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
@@ -69,7 +69,7 @@ export function safeEqual(left: string, right: string): boolean {
   return diff === 0;
 }
 
-function readCookie(request: Request, name: string): string | null {
+export function readCookie(request: Request, name: string): string | null {
   const header = request.headers.get('cookie');
   if (!header) return null;
   for (const part of header.split(';')) {
@@ -79,18 +79,18 @@ function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-function buildCookie(value: string, url: URL, maxAge: number): string {
-  const parts = [`${SESSION_COOKIE}=${value}`, 'HttpOnly', 'Path=/', 'SameSite=Lax', `Max-Age=${maxAge}`];
+export function buildCookie(name: string, value: string, url: URL, maxAge: number, path = '/'): string {
+  const parts = [`${name}=${value}`, 'HttpOnly', `Path=${path}`, 'SameSite=Lax', `Max-Age=${maxAge}`];
   if (url.protocol === 'https:') parts.push('Secure');
   return parts.join('; ');
 }
 
 export function sessionCookie(token: string, url: URL): string {
-  return buildCookie(token, url, SESSION_TTL_SECONDS);
+  return buildCookie(SESSION_COOKIE, token, url, SESSION_TTL_SECONDS);
 }
 
 export function clearSessionCookie(url: URL): string {
-  return buildCookie('', url, 0);
+  return buildCookie(SESSION_COOKIE, '', url, 0);
 }
 
 export async function createSession(env: Env, userId: string): Promise<string> {

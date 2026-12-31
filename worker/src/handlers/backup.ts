@@ -2,6 +2,7 @@ import { getSemesterConfig } from '../lib/config';
 import { ApiError, type Issue, ok, readEnum, readJsonBody, readString, throwIfIssues } from '../lib/http';
 import {
   type BookRow,
+  countOf,
   type CourseRow,
   type FavoriteRow,
   insertBook,
@@ -139,8 +140,32 @@ async function pruneStorage(env: Env, userId: string): Promise<void> {
   }
 }
 
-function countOf(result: D1Result): number {
-  return (result.results[0] as { total: number }).total;
+export async function resetUserData(env: Env, userId: string, mode: (typeof RESET_MODES)[number]) {
+  const covers = await listOwnCovers(env, userId);
+  const [courseCount, bookCount, favoriteCount] = await env.DB.batch([
+    env.DB.prepare('SELECT COUNT(*) AS total FROM courses WHERE user_id = ?').bind(userId),
+    env.DB.prepare('SELECT COUNT(*) AS total FROM books WHERE user_id = ?').bind(userId),
+    env.DB.prepare('SELECT COUNT(*) AS total FROM favorites WHERE user_id = ?').bind(userId),
+  ]);
+
+  // 只清指定账号个人数据；公共基础表不参与
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM favorites WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM books WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM courses WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM preferences WHERE user_id = ?').bind(userId),
+    // 清空后不再触发示例数据自动填充，是否恢复示例由 mode 决定
+    env.DB.prepare('UPDATE users SET seeded = 1 WHERE id = ?').bind(userId),
+  ]);
+
+  for (const key of covers) await deleteCover(env, key);
+  const seeded = mode === 'sample' ? await seedSampleData(env, userId) : { courses: 0, books: 0 };
+
+  return {
+    mode,
+    removed: { courses: countOf(courseCount), books: countOf(bookCount), favorites: countOf(favoriteCount) },
+    seeded,
+  };
 }
 
 export function registerBackupRoutes(router: Router): void {
@@ -333,31 +358,6 @@ export function registerBackupRoutes(router: Router): void {
     const issues: Issue[] = [];
     const mode = readEnum(body, 'mode', issues, RESET_MODES, { required: true, label: '清空方式' });
     throwIfIssues(issues);
-
-    const covers = await listOwnCovers(env, user.id);
-    const [courseCount, bookCount, favoriteCount] = await env.DB.batch([
-      env.DB.prepare('SELECT COUNT(*) AS total FROM courses WHERE user_id = ?').bind(user.id),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM books WHERE user_id = ?').bind(user.id),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM favorites WHERE user_id = ?').bind(user.id),
-    ]);
-
-    // 只清当前账号个人数据；公共基础表不参与
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM favorites WHERE user_id = ?').bind(user.id),
-      env.DB.prepare('DELETE FROM books WHERE user_id = ?').bind(user.id),
-      env.DB.prepare('DELETE FROM courses WHERE user_id = ?').bind(user.id),
-      env.DB.prepare('DELETE FROM preferences WHERE user_id = ?').bind(user.id),
-      // 清空后不再触发示例数据自动填充，是否恢复示例由 mode 决定
-      env.DB.prepare('UPDATE users SET seeded = 1 WHERE id = ?').bind(user.id),
-    ]);
-
-    for (const key of covers) await deleteCover(env, key);
-    const seeded = mode === 'sample' ? await seedSampleData(env, user.id) : { courses: 0, books: 0 };
-
-    return ok({
-      mode,
-      removed: { courses: countOf(courseCount), books: countOf(bookCount), favorites: countOf(favoriteCount) },
-      seeded,
-    });
+    return ok(await resetUserData(env, user.id, mode as (typeof RESET_MODES)[number]));
   });
 }

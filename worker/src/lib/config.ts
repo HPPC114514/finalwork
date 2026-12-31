@@ -9,7 +9,7 @@ export interface SemesterConfig {
   sections: SectionTime[];
 }
 
-const CONFIG_KEY = 'semester:config';
+export const CONFIG_KEY = 'semester:config';
 
 // 默认作息时间表为占位值，按教务实际作息在 KV 中写入 semester:config 后生效
 const DEFAULT_SECTIONS: SectionTime[] = [

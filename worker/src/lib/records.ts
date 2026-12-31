@@ -81,6 +81,10 @@ export interface PreferencesRow {
   updated_at: string;
 }
 
+export function countOf(result: D1Result): number {
+  return (result.results[0] as { total: number }).total;
+}
+
 export function coverUrl(coverKey: string | null): string | null {
   return coverKey ? `/api/uploads/${coverKey}` : null;
 }

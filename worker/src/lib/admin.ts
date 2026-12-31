@@ -1,27 +1,17 @@
-import { randomHex, safeEqual, sha256Hex } from './auth';
+import { buildCookie, randomHex, readCookie, safeEqual, sha256Hex, toHex } from './auth';
 import { ApiError } from './http';
 
 const ADMIN_COOKIE = 'admin_session';
 const ADMIN_TTL_SECONDS = 60 * 60 * 12;
 
-function toHex(buffer: ArrayBuffer): string {
-  return Array.from(new Uint8Array(buffer))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-async function importHmacKey(secret: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey(
+async function hmacHex(payload: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
   );
-}
-
-async function hmacHex(payload: string, secret: string): Promise<string> {
-  const key = await importHmacKey(secret);
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
   return toHex(signature);
 }
@@ -57,28 +47,12 @@ export async function verifyAdminToken(token: string, secret: string): Promise<b
   return safeEqual(sig, expectedSig);
 }
 
-function buildCookie(value: string, url: URL, maxAge: number): string {
-  const parts = [`${ADMIN_COOKIE}=${value}`, 'HttpOnly', 'Path=/api/admin', 'SameSite=Lax', `Max-Age=${maxAge}`];
-  if (url.protocol === 'https:') parts.push('Secure');
-  return parts.join('; ');
-}
-
 export function adminSessionCookie(token: string, url: URL): string {
-  return buildCookie(token, url, ADMIN_TTL_SECONDS);
+  return buildCookie(ADMIN_COOKIE, token, url, ADMIN_TTL_SECONDS, '/api/admin');
 }
 
 export function clearAdminSessionCookie(url: URL): string {
-  return buildCookie('', url, 0);
-}
-
-export function readAdminCookie(request: Request): string | null {
-  const header = request.headers.get('cookie');
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const [key, ...rest] = part.trim().split('=');
-    if (key === ADMIN_COOKIE) return rest.join('=');
-  }
-  return null;
+  return buildCookie(ADMIN_COOKIE, '', url, 0, '/api/admin');
 }
 
 export async function getAdminAuthState(
@@ -87,7 +61,7 @@ export async function getAdminAuthState(
 ): Promise<{ configured: boolean; authenticated: boolean }> {
   const secret = getAdminSecret(env);
   if (!secret) return { configured: false, authenticated: false };
-  const token = readAdminCookie(request);
+  const token = readCookie(request, ADMIN_COOKIE);
   if (!token) return { configured: true, authenticated: false };
   const authenticated = await verifyAdminToken(token, secret);
   return { configured: true, authenticated };
@@ -98,7 +72,7 @@ export async function requireAdmin(request: Request, env: Env): Promise<void> {
   if (!secret) {
     throw new ApiError(503, 'ADMIN_NOT_CONFIGURED', '未配置管理员密钥 ADMIN_SECRET，请先在 Cloudflare 控制台配置 Secret');
   }
-  const token = readAdminCookie(request);
+  const token = readCookie(request, ADMIN_COOKIE);
   if (!token || !(await verifyAdminToken(token, secret))) {
     throw new ApiError(401, 'ADMIN_UNAUTHORIZED', '请先登录管理员后台');
   }

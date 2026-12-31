@@ -93,3 +93,50 @@ export function favorite(
 export async function courses() {
   return (await request<CourseDTO[]>("/courses")).map(readCourse);
 }
+
+export interface AdminOverview {
+  stats: {
+    users: number;
+    courses: number;
+    books: number;
+    booksOnSale: number;
+    booksSold: number;
+    booksOffShelf: number;
+    buildings: number;
+    classrooms: number;
+    occupancy: number;
+  };
+  config: Config;
+  configCustomized: boolean;
+}
+
+export interface AdminBuilding {
+  id: string;
+  name: string;
+  sortOrder: number;
+  classroomCount: number;
+}
+
+export interface AdminClassroom {
+  id: string;
+  buildingId: string;
+  buildingName: string;
+  floor: number;
+  roomNumber: string;
+  capacity: number;
+  openTime: string;
+  hasSocket: boolean;
+  distanceDorm: number;
+  distanceLibrary: number;
+}
+
+export type AdminClassroomInput = Omit<AdminClassroom, "id" | "buildingName">;
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  isDemo: boolean;
+  createdAt: string;
+  coursesCount: number;
+  booksCount: number;
+}
