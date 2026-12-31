@@ -1,5 +1,7 @@
 import { currentWeekday, getSemesterConfig, isWithinOpenTime } from '../lib/config';
 import { ApiError, ok, queryBool, queryInt, queryString, readPagination } from '../lib/http';
+import { isValidDateString } from '../lib/reservation-time';
+import { getReservedSeatCounts, releaseExpiredReservations } from '../lib/reservations';
 import type { Router } from '../lib/router';
 import { ensurePublicData } from '../seed';
 
@@ -36,7 +38,8 @@ const SELECT_CLASSROOM = `SELECT c.id, c.building_id, b.name AS building_name, c
   JOIN buildings b ON b.id = c.building_id
   LEFT JOIN favorites f ON f.user_id = ? AND f.target_type = 'classroom' AND f.target_id = c.id`;
 
-function mapClassroom(row: ClassroomRow, status: SlotStatus) {
+function mapClassroom(row: ClassroomRow, status: SlotStatus, reservedSeats = 0) {
+  const availableSeats = status === 'free' || status === null ? Math.max(0, row.capacity - reservedSeats) : 0;
   return {
     id: row.id,
     buildingId: row.building_id,
@@ -50,6 +53,8 @@ function mapClassroom(row: ClassroomRow, status: SlotStatus) {
     distanceLibrary: row.distance_library,
     favorited: row.favorited === 1,
     status,
+    reservedSeats,
+    availableSeats,
   };
 }
 
@@ -71,6 +76,10 @@ export function registerClassroomRoutes(router: Router): void {
     const weekday = queryInt(url, 'weekday', { min: 1, max: 7 });
     const startSection = queryInt(url, 'startSection', { min: 1, max: maxSection });
     const endSection = queryInt(url, 'endSection', { min: 1, max: maxSection });
+    const date = queryString(url, 'date');
+    if (date !== null && !isValidDateString(date)) {
+      throw new ApiError(400, 'BAD_REQUEST', '参数 date 格式须为 YYYY-MM-DD');
+    }
     const buildingId = queryString(url, 'buildingId');
     const hasSocket = queryBool(url, 'hasSocket');
     const keyword = queryString(url, 'q');
@@ -130,6 +139,12 @@ export function registerClassroomRoutes(router: Router): void {
     const slotStart = hasSlot ? config.sections[(startSection as number) - 1].start : null;
     const slotEnd = hasSlot ? config.sections[(endSection as number) - 1].end : null;
 
+    let reservedCounts = new Map<string, number>();
+    if (hasSlot && date !== null) {
+      await releaseExpiredReservations(env);
+      reservedCounts = await getReservedSeatCounts(env, date, startSection as number, endSection as number);
+    }
+
     const items: ReturnType<typeof mapClassroom>[] = [];
     for (const row of rows.results) {
       let status: SlotStatus = null;
@@ -138,7 +153,7 @@ export function registerClassroomRoutes(router: Router): void {
         else status = occupied.has(row.id) ? 'occupied' : 'free';
         if (onlyFree && status !== 'free') continue;
       }
-      items.push(mapClassroom(row, status));
+      items.push(mapClassroom(row, status, reservedCounts.get(row.id) ?? 0));
     }
 
     const comparators: Record<SortKey, (left: (typeof items)[number], right: (typeof items)[number]) => number> = {

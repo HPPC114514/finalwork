@@ -160,6 +160,10 @@ onMounted(() => void checkAuth());
             {{ overview.stats.buildings }} / {{ overview.stats.classrooms }}
           </strong>
         </div>
+        <div class="panel admin-stat">
+          <small>有效座位预约</small>
+          <strong>{{ overview.stats.activeReservations ?? 0 }}</strong>
+        </div>
       </div>
 
       <div class="panel admin-card stack">

@@ -127,4 +127,36 @@ export type Room = {
   openTime: string;
   favorited: boolean;
   status: "free" | "occupied" | "closed" | null;
+  reservedSeats?: number;
+  availableSeats?: number;
 };
+
+const SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function shanghaiToday(nowMs = Date.now()): string {
+  const shifted = new Date(nowMs + SHANGHAI_OFFSET_MS);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function addDays(dateStr: string, offset: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d) + offset * DAY_MS);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function weekdayOfDate(dateStr: string): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+export function formatShanghaiTime(isoStr: string): string {
+  const ms = Date.parse(isoStr);
+  if (!Number.isFinite(ms)) return "";
+  const shifted = new Date(ms + SHANGHAI_OFFSET_MS);
+  return `${String(shifted.getUTCHours()).padStart(2, "0")}:${String(shifted.getUTCMinutes()).padStart(2, "0")}`;
+}

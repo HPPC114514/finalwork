@@ -190,8 +190,14 @@ export async function resetUserData(env: Env, userId: string, mode: (typeof RESE
            WHERE id = ?`,
         ).bind(userId);
 
-  // 只清指定账号个人数据；公共基础表不参与
+  // 只清指定账号个人数据；公共基础表不参与；同时释放该用户的有效座位预约
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM seat_reservation_slots WHERE user_id = ?').bind(userId),
+    env.DB.prepare(
+      `UPDATE seat_reservations
+       SET status = 'cancelled', cancelled_at = ?
+       WHERE user_id = ? AND status IN ('pending', 'checked_in')`,
+    ).bind(now, userId),
     env.DB.prepare('DELETE FROM favorites WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM chat_threads WHERE buyer_id = ? OR seller_id = ?').bind(userId, userId),
     env.DB.prepare('DELETE FROM books WHERE user_id = ?').bind(userId),

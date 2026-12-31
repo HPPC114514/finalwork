@@ -100,6 +100,8 @@ finalwork/
 | `books` | id、user_id、title、author、course_name、price、condition、contact、description、cover_key、status、created_at、updated_at | `user_id` 为发布者；`status` 取在售 / 已售 / 已下架；`condition` 取全新 / 九成新 / 八成新 / 七成及以下 |
 | `favorites` | id、user_id、target_type、target_id、created_at | `target_type` 取 classroom / book |
 | `preferences` | user_id、theme、current_week、schedule_view、classroom_view、books_view、updated_at | 主题、当前周次覆盖值与各模块视图模式 |
+| `seat_reservations` | id、user_id、classroom_id、reserve_date、start_section、end_section、seat_no、status、start_at、end_at、checkin_open_at、checkin_deadline_at、checked_in_at、cancelled_at、released_at、created_at | 自习室具体座位预约主表（保留历史状态；`demo` 不可写；备份不含该表） |
+| `seat_reservation_slots` | reservation_id、classroom_id、reserve_date、section、seat_no、user_id | 有效占槽表，含两条复合 `UNIQUE` 防止超卖与一人多占 |
 
 ### 4.4 KV 与 R2
 
@@ -139,8 +141,13 @@ finalwork/
 | `PUT /api/courses/:id` | 按相同字段更新本人课程 |
 | `DELETE /api/courses/:id` | 删除本人课程 |
 | `GET /api/buildings` | 返回教学楼 id、name、sortOrder |
-| `GET /api/classrooms` | 按[教室查询参数](classroom.md)筛选，收藏优先，排序后分页 |
+| `GET /api/classrooms` | 按[教室查询参数](classroom.md)筛选，收藏优先，排序后分页；传 `date` 且带节次时附带 `reservedSeats` / `availableSeats` |
 | `GET /api/classrooms/:id/occupancy` | 可选 weekday，默认使用北京时间当天。返回 classroom、weekday、sections，classroom 按当前账号带 favorited |
+| `GET /api/classrooms/:id/seats` | 传 `date`、`startSection`、`endSection`，返回教室容量、已占座位号、余座与当前账号占用状态 |
+| `GET /api/reservations` | 返回当前登录账号最近 50 条座位预约；`demo` 返回 `{ authenticated: false, items: [] }` |
+| `POST /api/reservations` | 登录账号提交 `classroomId`、`date`、`startSection`、`endSection`、`seatNo`，单事务防超卖写入，冲突返回 409 |
+| `POST /api/reservations/:id/checkin` | 在签到窗口内原子签到，超时未签到返回 409 `RESERVATION_EXPIRED` |
+| `DELETE /api/reservations/:id` | 取消本人未结束预约并立即释放 `seat_reservation_slots` |
 
 ### 书目、封面与收藏
 

@@ -190,6 +190,117 @@ export async function courses() {
   return (await request<CourseDTO[]>("/courses")).map(readCourse);
 }
 
+export type ReservationDisplayStatus =
+  | "pending"
+  | "checked_in"
+  | "completed"
+  | "cancelled"
+  | "expired";
+
+export type SeatReservationDTO = {
+  id: string;
+  classroomId: string;
+  buildingName: string;
+  roomNumber: string;
+  floor: number;
+  reserveDate: string;
+  weekday: number;
+  startSection: number;
+  endSection: number;
+  slotStart: string;
+  slotEnd: string;
+  seatNo: number;
+  status: string;
+  displayStatus: ReservationDisplayStatus;
+  startAt: string;
+  endAt: string;
+  checkinOpenAt: string;
+  checkinDeadlineAt: string;
+  checkedInAt: string | null;
+  cancelledAt: string | null;
+  releasedAt: string | null;
+  createdAt: string;
+  canCheckIn: boolean;
+  canCancel: boolean;
+};
+
+export type ClassroomSeatsDTO = {
+  classroom: {
+    id: string;
+    buildingId: string;
+    buildingName: string;
+    floor: number;
+    roomNumber: string;
+    capacity: number;
+    openTime: string;
+    hasSocket: boolean;
+    distanceDorm: number;
+    distanceLibrary: number;
+  };
+  date: string;
+  weekday: number;
+  startSection: number;
+  endSection: number;
+  slotStart: string;
+  slotEnd: string;
+  status: "free" | "occupied" | "closed";
+  ended: boolean;
+  capacity: number;
+  occupiedSeats: number[];
+  availableSeats: number;
+  mySeatNo: number | null;
+  myReservation: SeatReservationDTO | null;
+  mySlotConflict: boolean;
+  isDemo: boolean;
+  canReserve: boolean;
+};
+
+export function fetchClassroomSeats(
+  classroomId: string,
+  date: string,
+  startSection: number,
+  endSection: number,
+) {
+  const qs = new URLSearchParams({
+    date,
+    startSection: String(startSection),
+    endSection: String(endSection),
+  });
+  return request<ClassroomSeatsDTO>(
+    "/classrooms/" + encodeURIComponent(classroomId) + "/seats?" + qs,
+  );
+}
+
+export function fetchReservations() {
+  return request<{ authenticated: boolean; items: SeatReservationDTO[] }>(
+    "/reservations",
+  );
+}
+
+export function createReservation(payload: {
+  classroomId: string;
+  date: string;
+  startSection: number;
+  endSection: number;
+  seatNo: number;
+}) {
+  return request<SeatReservationDTO>("/reservations", "POST", payload);
+}
+
+export function checkinReservation(id: string) {
+  return request<SeatReservationDTO>(
+    "/reservations/" + encodeURIComponent(id) + "/checkin",
+    "POST",
+  );
+}
+
+export function cancelReservation(id: string) {
+  return request<{ id: string; cancelled: boolean }>(
+    "/reservations/" + encodeURIComponent(id),
+    "DELETE",
+  );
+}
+
 export interface AdminOverview {
   stats: {
     users: number;
@@ -201,6 +312,7 @@ export interface AdminOverview {
     buildings: number;
     classrooms: number;
     occupancy: number;
+    activeReservations?: number;
   };
   config: Config;
   configCustomized: boolean;

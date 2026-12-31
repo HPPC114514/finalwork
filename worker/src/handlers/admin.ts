@@ -22,6 +22,7 @@ import {
   throwIfIssues,
 } from '../lib/http';
 import { type BookRow, countOf, mapBook } from '../lib/records';
+import { releaseExpiredReservations } from '../lib/reservations';
 import type { Router } from '../lib/router';
 import { BOOK_STATUSES, MARKET_CATEGORIES } from '../lib/validators';
 import { ensurePublicData } from '../seed';
@@ -193,17 +194,23 @@ export function registerAdminRoutes(router: Router): void {
   router.get('/api/admin/overview', async ({ request, env }) => {
     await requireAdmin(request, env);
     await ensurePublicData(env);
-    const [users, courses, books, onSale, sold, offShelf, buildings, classrooms, occupancy] = await env.DB.batch([
-      env.DB.prepare('SELECT COUNT(*) AS total FROM users WHERE is_demo = 0'),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM courses'),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM books'),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE status = 'on_sale'"),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE status = 'sold'"),
-      env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE status = 'off_shelf'"),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM buildings'),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM classrooms'),
-      env.DB.prepare('SELECT COUNT(*) AS total FROM classroom_occupancy'),
-    ]);
+    const nowIso = new Date().toISOString();
+    await releaseExpiredReservations(env, nowIso);
+    const [users, courses, books, onSale, sold, offShelf, buildings, classrooms, occupancy, activeReservations] =
+      await env.DB.batch([
+        env.DB.prepare('SELECT COUNT(*) AS total FROM users WHERE is_demo = 0'),
+        env.DB.prepare('SELECT COUNT(*) AS total FROM courses'),
+        env.DB.prepare('SELECT COUNT(*) AS total FROM books'),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE status = 'on_sale'"),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE status = 'sold'"),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM books WHERE status = 'off_shelf'"),
+        env.DB.prepare('SELECT COUNT(*) AS total FROM buildings'),
+        env.DB.prepare('SELECT COUNT(*) AS total FROM classrooms'),
+        env.DB.prepare('SELECT COUNT(*) AS total FROM classroom_occupancy'),
+        env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM seat_reservations WHERE status IN ('pending', 'checked_in') AND end_at > ?",
+        ).bind(nowIso),
+      ]);
     const storedConfig = await env.CONFIG.get(CONFIG_KEY, 'json');
     const config = await getSemesterConfig(env);
     return ok({
@@ -217,6 +224,7 @@ export function registerAdminRoutes(router: Router): void {
         buildings: countOf(buildings),
         classrooms: countOf(classrooms),
         occupancy: countOf(occupancy),
+        activeReservations: countOf(activeReservations),
       },
       config,
       configCustomized: storedConfig !== null,
@@ -439,6 +447,20 @@ export function registerAdminRoutes(router: Router): void {
     const input = readClassroomInput(body);
     const building = await findBuilding(env, input.buildingId);
 
+    await releaseExpiredReservations(env);
+    const maxSeatRow = await env.DB.prepare(
+      'SELECT MAX(seat_no) AS max_seat FROM seat_reservation_slots WHERE classroom_id = ?',
+    )
+      .bind(params.id)
+      .first<{ max_seat: number | null }>();
+    if (maxSeatRow?.max_seat && input.capacity < maxSeatRow.max_seat) {
+      throw new ApiError(
+        409,
+        'CONFLICT',
+        `该教室仍有 ${maxSeatRow.max_seat} 号座位的有效预约，座位数不能小于 ${maxSeatRow.max_seat}`,
+      );
+    }
+
     await env.DB.prepare(
       `UPDATE classrooms
        SET building_id = ?, floor = ?, room_number = ?, capacity = ?, open_time = ?,
@@ -467,6 +489,8 @@ export function registerAdminRoutes(router: Router): void {
     if (!existing) throw new ApiError(404, 'NOT_FOUND', '教室不存在');
 
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM seat_reservation_slots WHERE classroom_id = ?').bind(params.id),
+      env.DB.prepare('DELETE FROM seat_reservations WHERE classroom_id = ?').bind(params.id),
       env.DB.prepare("DELETE FROM favorites WHERE target_type = 'classroom' AND target_id = ?").bind(params.id),
       env.DB.prepare('DELETE FROM classrooms WHERE id = ?').bind(params.id),
     ]);
@@ -537,6 +561,8 @@ export function registerAdminRoutes(router: Router): void {
     }
     statements.push(
       env.DB.prepare('DELETE FROM chat_threads WHERE buyer_id = ? OR seller_id = ?').bind(params.id, params.id),
+      env.DB.prepare('DELETE FROM seat_reservation_slots WHERE user_id = ?').bind(params.id),
+      env.DB.prepare('DELETE FROM seat_reservations WHERE user_id = ?').bind(params.id),
     );
     statements.push(env.DB.prepare('DELETE FROM users WHERE id = ?').bind(params.id));
     await env.DB.batch(statements);

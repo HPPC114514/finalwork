@@ -7,6 +7,9 @@ import {
   periods,
   book,
   profile,
+  addDays,
+  weekdayOfDate,
+  formatShanghaiTime,
 } from "../src/models/data.ts";
 import { sanitizeUrl, markdownToHtml } from "../src/lib/markdown.ts";
 import { request, pages } from "../src/models/http.ts";
@@ -141,4 +144,10 @@ test("二手市集分类默认值与合法枚举", () => {
   assert.equal(book.parse(base).category, "book");
   assert.equal(book.parse({ ...base, category: "digital" }).category, "digital");
   assert(!book.safeParse({ ...base, category: "invalid" }).success);
+});
+test("预约日期偏移、星期与东八区时间格式化", () => {
+  assert.equal(addDays("2026-12-31", 6), "2027-01-06");
+  assert.equal(weekdayOfDate("2026-12-31"), 4);
+  assert.equal(weekdayOfDate("2027-01-03"), 7);
+  assert.equal(formatShanghaiTime("2026-12-31T00:15:00.000Z"), "08:15");
 });
