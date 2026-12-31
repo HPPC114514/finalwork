@@ -79,8 +79,19 @@ export const book = z.object({
   hidden: z.boolean(),
   mine: z.boolean(),
   favorite: z.boolean(),
+  publisher: z.string().optional(),
+  publisherName: z.string().optional(),
+  publisherAvatar: z.string().optional(),
 });
 export type Book = z.infer<typeof book>;
+export const profile = z.object({
+  displayName: z.string().trim().max(32, "显示名称最多 32 字"),
+  bio: z.string().trim().max(160, "个性签名最多 160 字"),
+  avatar: z.string(),
+  avatarKey: z.string().nullable(),
+  readmeMd: z.string().max(10000, "README.md 最多 10000 字"),
+});
+export type ProfileDraft = z.infer<typeof profile>;
 export const uid = () => crypto.randomUUID();
 export type Room = {
   id: string;

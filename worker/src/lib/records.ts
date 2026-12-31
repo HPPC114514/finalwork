@@ -21,6 +21,13 @@ export interface BookInput {
   coverKey: string | null;
 }
 
+export interface ProfileInput {
+  displayName: string | null;
+  bio: string | null;
+  avatarKey: string | null;
+  readmeMd: string | null;
+}
+
 export interface Preferences {
   theme: string;
   currentWeek: number | null;
@@ -60,6 +67,8 @@ export interface BookRow {
   created_at: string;
   updated_at: string;
   publisher?: string | null;
+  publisher_name?: string | null;
+  publisher_avatar_key?: string | null;
   favorited?: number;
 }
 
@@ -120,6 +129,8 @@ export function mapBook(row: BookRow) {
     coverUrl: coverUrl(row.cover_key),
     status: row.status,
     publisher: row.publisher ?? null,
+    publisherName: row.publisher_name || row.publisher || null,
+    publisherAvatarUrl: coverUrl(row.publisher_avatar_key ?? null),
     favorited: row.favorited === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

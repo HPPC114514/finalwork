@@ -23,7 +23,8 @@ const STATUS_FILTERS = ['all', ...BOOK_STATUSES] as const;
 const FROM_BOOKS = `FROM books b
   JOIN users u ON u.id = b.user_id
   LEFT JOIN favorites f ON f.user_id = ? AND f.target_type = 'book' AND f.target_id = b.id`;
-const SELECT_BOOK = `SELECT b.*, u.username AS publisher,
+const SELECT_BOOK = `SELECT b.*, u.username AS publisher, u.display_name AS publisher_name,
+  u.avatar_key AS publisher_avatar_key,
   CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END AS favorited
   ${FROM_BOOKS}`;
 const COUNT_BOOKS = `SELECT COUNT(*) AS total ${FROM_BOOKS}`;

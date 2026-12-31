@@ -81,7 +81,7 @@ finalwork/
 
 | 表 | 字段要点 | 说明 |
 |---|---|---|
-| `users` | id、username、password_hash、password_salt、is_demo、seeded、created_at | 演示账号为内置记录，`is_demo` 标记 |
+| `users` | id、username、password_hash、password_salt、is_demo、seeded、display_name、bio、avatar_key、readme_md、profile_updated_at、created_at | 演示账号为内置记录，`is_demo` 标记；`display_name` 等字段用于公开个人主页 |
 | `sessions` | id、user_id、expires_at、created_at | id 保存会话令牌的哈希 |
 
 ### 4.2 D1 公共基础表（无用户归属，仅后端维护）
@@ -104,7 +104,7 @@ finalwork/
 ### 4.4 KV 与 R2
 
 - Worker 从 KV 绑定 `CONFIG` 读取 `semester:config`。未配置时使用第 1 周和 12 节默认作息，见 [config.ts](../worker/src/lib/config.ts)。教学楼与教室占用从 D1 查询。
-- R2 绑定 `BUCKET` 保存 `covers/{userId}/{uuid}.{ext}` 和 `backups/{userId}/{timestamp}.json`。书目通过 D1 的 `cover_key` 引用封面。
+- R2 绑定 `BUCKET` 保存 `covers/{userId}/{uuid}.{ext}`、`avatars/{userId}/{uuid}.{ext}` 和 `backups/{userId}/{timestamp}.json`。书目通过 D1 的 `cover_key` 引用封面，用户通过 `users.avatar_key` 引用头像。
 - 当前迁移和路由均未包含求购心愿单。楼层平面图和教务课表导入也属于后续功能。
 
 ## 5. Worker 接口契约
@@ -122,7 +122,10 @@ finalwork/
 | `POST /api/auth/register` | 提交 username、password，成功返回 201 并设置会话 |
 | `POST /api/auth/login` | 提交 username、password，返回 id、username、isDemo 并设置会话 |
 | `POST /api/auth/logout` | 清除会话和 Cookie，返回 loggedOut |
-| `GET /api/auth/me` | 返回当前身份 id、username、isDemo |
+| `GET /api/auth/me` | 返回当前身份 id、username、displayName、avatarUrl、isDemo |
+| `GET /api/profile` | 返回当前账号个人主页（含 avatarKey 与在售书目） |
+| `GET /api/profiles/:username` | 公开返回指定账号个人主页（不存在返回 404） |
+| `PUT /api/profile` | 更新当前账号 displayName、bio、avatarKey、readmeMd（不可改 id/username） |
 | `GET /api/config` | 返回全局 currentWeek 和 sections，每节含 section、start、end |
 | `GET /api/preferences` | 读取个人偏好，缺省值见 [preferences.ts](../worker/src/handlers/preferences.ts) |
 | `PUT /api/preferences` | 只更新提交的字段（字段级更新，并发请求互不覆盖），返回写入后的完整偏好。currentWeek 可取 1～20 或 null |

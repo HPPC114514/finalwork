@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Plus, Heart, List, LayoutGrid, Copy } from "@lucide/vue";
+import Avatar from "../components/Avatar.vue";
 import Cover from "../components/Cover.vue";
 import Filters from "../components/Filters.vue";
 import Modal from "../components/Modal.vue";
@@ -109,6 +110,23 @@ const {
         {{ detail.hidden ? "已下架" : detail.sold ? "已售" : "在售" }}
       </h3>
       <p>{{ [detail.author, detail.subject].filter(Boolean).join(" · ") }}</p>
+      <RouterLink
+        v-if="detail.publisher"
+        class="publisher-link"
+        :to="'/u/' + encodeURIComponent(detail.publisher)"
+        @click="detail = undefined"
+      >
+        <Avatar
+          :src="detail.publisherAvatar"
+          :name="detail.publisherName || detail.publisher"
+          size="xs"
+        />
+        <span class="truncate">{{
+          detail.publisherName || detail.publisher
+        }}</span>
+        <small>@{{ detail.publisher }}</small>
+        <span class="link ml-auto">查看主页</span>
+      </RouterLink>
       <div>{{ detail.description }}</div>
       <p>联系方式　{{ detail.contact }}</p>
       <button class="btn primary" @click="copy(detail.contact)">

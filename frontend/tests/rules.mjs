@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { course, clash, active, periods, book } from "../src/models/data.ts";
+import {
+  course,
+  clash,
+  active,
+  periods,
+  book,
+  profile,
+} from "../src/models/data.ts";
+import { sanitizeUrl, markdownToHtml } from "../src/lib/markdown.ts";
 import { request, pages } from "../src/models/http.ts";
 periods.push(...Array(12).fill("08:00"));
 const a = {
@@ -59,4 +67,57 @@ test("分页保留查询参数和会话，服务端校验失败时显示详情",
   });
   assert.deepEqual(await pages("/classrooms?onlyFree=false"), [1, 2]);
   await assert.rejects(request("/error"), /无效价格/);
+});
+test("个人主页字段长度校验", () => {
+  assert(
+    profile.safeParse({
+      displayName: "测试昵称",
+      bio: "一句话签名",
+      avatar: "",
+      avatarKey: null,
+      readmeMd: "# Hello",
+    }).success,
+  );
+  assert(
+    !profile.safeParse({
+      displayName: "a".repeat(33),
+      bio: "",
+      avatar: "",
+      avatarKey: null,
+      readmeMd: "",
+    }).success,
+  );
+  assert(
+    !profile.safeParse({
+      displayName: "",
+      bio: "b".repeat(161),
+      avatar: "",
+      avatarKey: null,
+      readmeMd: "",
+    }).success,
+  );
+  assert(
+    !profile.safeParse({
+      displayName: "",
+      bio: "",
+      avatar: "",
+      avatarKey: null,
+      readmeMd: "c".repeat(10001),
+    }).success,
+  );
+});
+test("Markdown URL 白名单与 GFM 解析", () => {
+  assert.equal(sanitizeUrl("https://example.com", "link"), "https://example.com/");
+  assert.equal(sanitizeUrl("mailto:hi@example.com", "link"), "mailto:hi@example.com");
+  assert.equal(sanitizeUrl("#section", "link"), "#section");
+  assert.equal(sanitizeUrl("/profile", "link"), "/profile");
+  assert.equal(sanitizeUrl("javascript:alert(1)", "link"), null);
+  assert.equal(sanitizeUrl("data:text/html,hi", "link"), null);
+  assert.equal(sanitizeUrl("//evil.example/x", "link"), null);
+  assert.equal(sanitizeUrl("/api/uploads/avatars/demo/a.png", "image"), "/api/uploads/avatars/demo/a.png");
+  assert.equal(sanitizeUrl("data:image/svg+xml;base64,abc", "image"), null);
+  const html = markdownToHtml("# 标题\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n- [x] done");
+  assert(html.includes("<h1"));
+  assert(html.includes("<table>"));
+  assert(html.includes('type="checkbox"'));
 });

@@ -1,6 +1,6 @@
 import { ApiError, type Issue, ok, throwIfIssues } from '../lib/http';
 import type { Router } from '../lib/router';
-import { COVER_KEY_PATTERN } from '../lib/validators';
+import { UPLOAD_KEY_PATTERN } from '../lib/validators';
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const EXTENSIONS: Record<string, string> = {
@@ -45,7 +45,7 @@ export async function deleteCover(env: Env, key: string): Promise<void> {
 }
 
 export function registerUploadRoutes(router: Router): void {
-  router.post('/api/uploads', async ({ request, env, user }) => {
+  router.post('/api/uploads', async ({ request, env, url, user }) => {
     const contentType = request.headers.get('content-type') ?? '';
     if (!contentType.includes('multipart/form-data')) {
       throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', '请求体必须是 multipart/form-data');
@@ -60,15 +60,21 @@ export function registerUploadRoutes(router: Router): void {
     } catch {
       throw new ApiError(400, 'BAD_REQUEST', '请求体不是合法的 multipart/form-data');
     }
-    const file = form.get('file');
+    const rawKind = form.get('kind') ?? url.searchParams.get('kind') ?? 'cover';
+    const kind = typeof rawKind === 'string' ? rawKind.trim() : '';
     const issues: Issue[] = [];
+    if (kind !== 'cover' && kind !== 'avatar') {
+      issues.push({ field: 'kind', message: '上传类型只能是 cover 或 avatar' });
+    }
+    const label = kind === 'avatar' ? '头像' : '封面图';
+    const file = form.get('file');
     if (!(file instanceof File)) {
-      issues.push({ field: 'file', message: '请选择要上传的封面图' });
+      issues.push({ field: 'file', message: `请选择要上传的${label}` });
     } else {
-      if (file.size === 0) issues.push({ field: 'file', message: '封面图不能为空' });
-      else if (file.size > MAX_BYTES) issues.push({ field: 'file', message: '封面图不能超过 2MB' });
+      if (file.size === 0) issues.push({ field: 'file', message: `${label}不能为空` });
+      else if (file.size > MAX_BYTES) issues.push({ field: 'file', message: `${label}不能超过 2MB` });
       if (!Object.hasOwn(EXTENSIONS, file.type)) {
-        issues.push({ field: 'file', message: '封面图只能是 JPG、PNG 或 WebP 格式' });
+        issues.push({ field: 'file', message: `${label}只能是 JPG、PNG 或 WebP 格式` });
       }
     }
     throwIfIssues(issues);
@@ -81,14 +87,15 @@ export function registerUploadRoutes(router: Router): void {
       ]);
     }
 
-    const key = `covers/${user.id}/${crypto.randomUUID()}.${EXTENSIONS[upload.type]}`;
+    const prefix = kind === 'avatar' ? 'avatars' : 'covers';
+    const key = `${prefix}/${user.id}/${crypto.randomUUID()}.${EXTENSIONS[upload.type]}`;
     await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: upload.type } });
     return ok({ key, url: `/api/uploads/${key}` }, 201);
   });
 
   router.get('/api/uploads/*', async ({ env, params }) => {
     const key = params['*'];
-    if (!COVER_KEY_PATTERN.test(key)) throw new ApiError(404, 'NOT_FOUND', '图片不存在');
+    if (!UPLOAD_KEY_PATTERN.test(key)) throw new ApiError(404, 'NOT_FOUND', '图片不存在');
     const object = await env.BUCKET.get(key);
     if (!object) throw new ApiError(404, 'NOT_FOUND', '图片不存在');
     return new Response(object.body, {

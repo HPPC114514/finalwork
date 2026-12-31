@@ -1042,3 +1042,359 @@ dialog .cover:has(img) {
     font-size: 12px;
   }
 }
+
+/* 个人主页、头像与 README.md 渲染 */
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: none;
+  color: white;
+  font-weight: 650;
+  background: var(--soft);
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.avatar-xs {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+.avatar-sm {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+}
+.avatar-lg {
+  width: 96px;
+  height: 96px;
+  font-size: 36px;
+  border: 2px solid var(--line);
+}
+.account .avatar {
+  box-shadow: none;
+}
+.publisher-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  min-width: 0;
+}
+.publisher-link:hover {
+  border-color: var(--blue);
+  background: var(--soft);
+}
+.publisher-link small {
+  display: inline;
+  white-space: nowrap;
+}
+.publisher-link .link {
+  font-size: 13px;
+  color: var(--blue);
+  white-space: nowrap;
+}
+
+.profile-layout {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.profile-side {
+  padding: 24px;
+}
+.profile-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.profile-titles {
+  min-width: 0;
+  width: 100%;
+}
+.profile-name {
+  font-size: 22px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.profile-handle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.profile-handle {
+  color: var(--sub);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.profile-bio {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.muted {
+  color: var(--sub);
+}
+.profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 13px;
+}
+.profile-meta strong {
+  color: var(--ink);
+}
+.profile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.profile-actions .btn {
+  width: 100%;
+}
+.profile-main {
+  gap: 20px;
+}
+.profile-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.profile-section-head .link {
+  color: var(--blue);
+  font-size: 13px;
+}
+.readme-card,
+.profile-editor {
+  padding: 22px 24px;
+  min-width: 0;
+}
+.readme-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.profile-editor .readme-head {
+  margin-bottom: 4px;
+}
+.readme-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.readme-title svg {
+  color: var(--blue);
+}
+.readme-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 36px 16px;
+  color: var(--sub);
+  text-align: center;
+}
+.avatar-editor {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.md-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.md-toolbar .readme-title {
+  margin-right: auto;
+}
+.md-textarea {
+  height: 280px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+.md-preview {
+  padding: 18px 20px;
+  min-height: 180px;
+  background: var(--bg);
+}
+
+/* GitHub 风格 Markdown 内容排版 */
+.markdown-body {
+  color: var(--ink);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.markdown-body > *:first-child {
+  margin-top: 0;
+}
+.markdown-body > *:last-child {
+  margin-bottom: 0;
+}
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  margin: 1.15em 0 0.55em;
+  line-height: 1.3;
+}
+.markdown-body h1 {
+  font-size: 1.6em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+.markdown-body h2 {
+  font-size: 1.3em;
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid var(--line);
+}
+.markdown-body h3 {
+  font-size: 1.12em;
+}
+.markdown-body p,
+.markdown-body ul,
+.markdown-body ol,
+.markdown-body blockquote,
+.markdown-body pre,
+.markdown-body table {
+  margin: 0.7em 0;
+}
+.markdown-body ul,
+.markdown-body ol {
+  padding-left: 1.5em;
+}
+.markdown-body ul {
+  list-style: disc;
+}
+.markdown-body ol {
+  list-style: decimal;
+}
+.markdown-body li + li {
+  margin-top: 0.25em;
+}
+.markdown-body blockquote {
+  padding: 0.4em 1em;
+  border-left: 4px solid var(--blue);
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+  color: var(--sub);
+  border-radius: 0 8px 8px 0;
+}
+.markdown-body a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  padding: 0.12em 0.38em;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.markdown-body pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.markdown-body pre code {
+  padding: 0;
+  background: transparent;
+}
+.markdown-body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.markdown-body th {
+  background: var(--soft);
+  font-weight: 600;
+}
+.markdown-body hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.2em 0;
+}
+.markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.markdown-body input[type="checkbox"] {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+
+@media (max-width: 900px) {
+  .profile-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-identity {
+    flex-direction: row;
+    align-items: center;
+  }
+  .profile-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .profile-actions .btn {
+    width: auto;
+    flex: 1 1 140px;
+  }
+}
+@media (max-width: 570px) {
+  .profile-side,
+  .readme-card,
+  .profile-editor {
+    padding: 16px;
+  }
+  .avatar-lg {
+    width: 72px;
+    height: 72px;
+    font-size: 28px;
+  }
+  .profile-name {
+    font-size: 19px;
+  }
+}

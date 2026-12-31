@@ -1,5 +1,5 @@
 import { type Issue, readEnum, readInt, readNumber, readString, throwIfIssues } from './http';
-import type { BookInput, CourseInput, Preferences } from './records';
+import type { BookInput, CourseInput, Preferences, ProfileInput } from './records';
 
 export const PARITY = ['every', 'odd', 'even'] as const;
 export const CONDITIONS = ['全新', '九成新', '八成新', '七成及以下'] as const;
@@ -10,6 +10,11 @@ export const SCHEDULE_VIEWS = ['week', 'day'] as const;
 export const CLASSROOM_VIEWS = ['list', 'matrix'] as const;
 export const BOOKS_VIEWS = ['card', 'list'] as const;
 export const COVER_KEY_PATTERN = /^covers\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9-]+\.(jpg|png|webp)$/;
+export const AVATAR_KEY_PATTERN = /^avatars\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9-]+\.(jpg|png|webp)$/;
+export const UPLOAD_KEY_PATTERN = /^(covers|avatars)\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9-]+\.(jpg|png|webp)$/;
+export const MAX_PROFILE_DISPLAY_NAME = 32;
+export const MAX_PROFILE_BIO = 160;
+export const MAX_PROFILE_README = 10000;
 // 售价上限：保证按分归一化（price * 100）不会溢出为非有限值
 export const MAX_BOOK_PRICE = 9999.99;
 
@@ -124,4 +129,38 @@ export function readPreferencesInput(body: Record<string, unknown>): Partial<Pre
 
   throwIfIssues(issues);
   return patch;
+}
+
+export function readProfileInput(body: Record<string, unknown>): ProfileInput {
+  const issues: Issue[] = [];
+  const displayName = readString(body, 'displayName', issues, {
+    max: MAX_PROFILE_DISPLAY_NAME,
+    label: '显示名称',
+  });
+  const bio = readString(body, 'bio', issues, { max: MAX_PROFILE_BIO, label: '个性签名' });
+  const avatarKey = readString(body, 'avatarKey', issues, { max: 200, label: '头像' });
+  if (avatarKey !== null && !AVATAR_KEY_PATTERN.test(avatarKey)) {
+    issues.push({ field: 'avatarKey', message: '头像标识不合法' });
+  }
+
+  let readmeMd: string | null = null;
+  const rawReadme = body.readmeMd;
+  if (rawReadme !== undefined && rawReadme !== null) {
+    if (typeof rawReadme !== 'string') {
+      issues.push({ field: 'readmeMd', message: 'README.md 必须是字符串' });
+    } else {
+      // 保留 Markdown 内部缩进，仅统一换行符
+      const normalized = rawReadme.replace(/\r\n/g, '\n');
+      if (normalized.trim() === '') {
+        readmeMd = null;
+      } else if (normalized.length > MAX_PROFILE_README) {
+        issues.push({ field: 'readmeMd', message: `README.md 不能超过 ${MAX_PROFILE_README} 个字符` });
+      } else {
+        readmeMd = normalized;
+      }
+    }
+  }
+
+  throwIfIssues(issues);
+  return { displayName, bio, avatarKey, readmeMd };
 }

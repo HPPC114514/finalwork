@@ -11,6 +11,7 @@
 | [docs/schedule.md](docs/schedule.md) | 课程表模块功能说明（必做与加分） |
 | [docs/classroom.md](docs/classroom.md) | 自习室查询模块功能说明（必做与加分） |
 | [docs/books.md](docs/books.md) | 二手书信息板模块功能说明（必做与加分） |
+| [docs/profile.md](docs/profile.md) | 个人主页模块功能说明（显示名、头像、签名与 README.md） |
 | [docs/admin.md](docs/admin.md) | 管理员后台与 `ADMIN_SECRET` 鉴权说明 |
 | [docs/deployment.md](docs/deployment.md) | Cloudflare Workers 部署流程（Workers Builds、CLI、外部 CI、验收与回滚） |
 | [docs/interactions.md](docs/interactions.md) | 通用交互规则与边界场景 |

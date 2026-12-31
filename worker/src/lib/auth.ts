@@ -8,6 +8,8 @@ export const DEMO_USER_ID = 'demo';
 export interface User {
   id: string;
   username: string;
+  displayName: string | null;
+  avatarKey: string | null;
   isDemo: boolean;
   seeded: boolean;
 }
@@ -15,12 +17,21 @@ export interface User {
 interface UserRow {
   id: string;
   username: string;
+  display_name: string | null;
+  avatar_key: string | null;
   is_demo: number;
   seeded: number;
 }
 
 function mapUser(row: UserRow): User {
-  return { id: row.id, username: row.username, isDemo: row.is_demo === 1, seeded: row.seeded === 1 };
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name,
+    avatarKey: row.avatar_key,
+    isDemo: row.is_demo === 1,
+    seeded: row.seeded === 1,
+  };
 }
 
 export function toHex(buffer: ArrayBuffer): string {
@@ -115,7 +126,7 @@ export async function resolveCurrentUser(
   if (token) {
     const sessionHash = await sha256Hex(token);
     const row = await env.DB.prepare(
-      `SELECT u.id, u.username, u.is_demo, u.seeded
+      `SELECT u.id, u.username, u.display_name, u.avatar_key, u.is_demo, u.seeded
        FROM sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.id = ? AND s.expires_at > ?`,
@@ -124,7 +135,9 @@ export async function resolveCurrentUser(
       .first<UserRow>();
     if (row) return { user: mapUser(row), sessionHash };
   }
-  const demo = await env.DB.prepare('SELECT id, username, is_demo, seeded FROM users WHERE id = ?')
+  const demo = await env.DB.prepare(
+    'SELECT id, username, display_name, avatar_key, is_demo, seeded FROM users WHERE id = ?',
+  )
     .bind(DEMO_USER_ID)
     .first<UserRow>();
   if (!demo) throw new ApiError(500, 'DEMO_ACCOUNT_MISSING', '演示账号未初始化，请先执行 D1 迁移');

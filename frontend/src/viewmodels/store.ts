@@ -15,6 +15,10 @@ export const account = ref<Account>();
 export const user = computed(() =>
   account.value?.isDemo ? "" : account.value?.username,
 );
+export const displayName = computed(
+  () => account.value?.displayName || account.value?.username || "",
+);
+export const avatarUrl = computed(() => account.value?.avatarUrl || "");
 export const ready = ref(false),
   failure = ref(""),
   generation = ref(0),
@@ -155,15 +159,20 @@ export async function restore(el: HTMLInputElement) {
   if (!confirm("导入将替换当前账号的所有个人数据，确定继续？")) return;
   await run(async () => {
     const { skipped } = await request<{
-      skipped: { favorites: number; covers: number };
+      skipped: { favorites: number; covers: number; avatars?: number };
     }>("/backup/import", "POST", payload);
     await initialize();
+    const avatarNote =
+      skipped.avatars && skipped.avatars > 0
+        ? "、" + skipped.avatars + " 张头像"
+        : "";
     notify(
       "导入成功，跳过 " +
         skipped.favorites +
         " 条收藏、" +
         skipped.covers +
-        " 张封面",
+        " 张封面" +
+        avatarNote,
     );
   });
 }

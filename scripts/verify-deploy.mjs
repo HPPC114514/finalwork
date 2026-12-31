@@ -128,6 +128,24 @@ const checks = [
     },
   },
   {
+    name: '演示个人主页（/api/profiles/demo）',
+    path: '/api/profiles/demo',
+    validate({ response, json }) {
+      if (
+        response.status !== 200 ||
+        json?.error !== null ||
+        json?.data?.username !== 'demo' ||
+        typeof json?.data?.readmeMd !== 'string'
+      ) {
+        return {
+          ok: false,
+          message: `期望 HTTP 200 且返回 demo 主页与 readmeMd，实际 ${response.status}（请确认已执行 0002_user_profile.sql 迁移）`,
+        };
+      }
+      return { ok: true, message: `HTTP 200，displayName = ${json.data.displayName || '未设置'}` };
+    },
+  },
+  {
     name: '管理后台状态（/api/admin/me）',
     path: '/api/admin/me',
     validate({ response, json }) {

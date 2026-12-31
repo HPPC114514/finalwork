@@ -18,6 +18,9 @@ import {
 } from "@lucide/vue";
 import { request } from "./models/api";
 import {
+  account,
+  avatarUrl,
+  displayName,
   user,
   initialize,
   ready,
@@ -34,6 +37,7 @@ import {
   reset,
   now,
 } from "./viewmodels/store";
+import Avatar from "./components/Avatar.vue";
 import Modal from "./components/Modal.vue";
 void initialize();
 const notice = ref<HTMLElement>();
@@ -81,7 +85,7 @@ function logout() {
     location.reload();
   });
 }
-function account() {
+function accountMenu() {
   menu.value = user.value ? "个人账号" : "登录";
   error.value = "";
 }
@@ -98,21 +102,24 @@ function account() {
       </div>
       <nav>
         <RouterLink
-          v-for="(path, i) in ['/', '/rooms', '/books']"
+          v-for="(path, i) in ['/', '/rooms', '/books', '/profile']"
           :key="path"
           :to="path"
-          ><component :is="[CalendarDays, School, BookOpen][i]" />{{
-            ["课程表", "自习室", "二手书"][i]
+          ><component :is="[CalendarDays, School, BookOpen, UserRound][i]" />{{
+            ["课程表", "自习室", "二手书", "主页"][i]
           }}</RouterLink
         >
       </nav>
       <div class="mt-auto">
         <button class="setting" @click="menu = '设置'"><Settings />设置</button>
-        <button class="account" @click="account">
-          <i><UserRound /></i
-          ><span class="truncate"
-            >{{ user || "演示账号"
-            }}<small>{{ user ? "个人账号" : "登录 / 注册" }}</small></span
+        <button class="account" @click="accountMenu">
+          <Avatar
+            :src="avatarUrl"
+            :name="user ? displayName : '演'"
+            size="sm"
+          /><span class="truncate"
+            >{{ user ? displayName : "演示账号"
+            }}<small>{{ user ? "@" + user : "登录 / 注册" }}</small></span
           ><ChevronRight class="ml-auto" />
         </button>
       </div>
@@ -144,7 +151,7 @@ function account() {
         </button>
         <button class="icon mobile" aria-label="设置" @click="menu = '设置'">
           <Settings /></button
-        ><button class="icon mobile" aria-label="账号" @click="account">
+        ><button class="icon mobile" aria-label="账号" @click="accountMenu">
           <UserRound />
         </button>
       </header>
@@ -171,7 +178,16 @@ function account() {
         >
       </div>
       <div v-else-if="user" class="stack">
-        <h3>{{ user }}</h3>
+        <div class="flex items-center gap-3">
+          <Avatar :src="avatarUrl" :name="displayName" size="sm" />
+          <div class="min-w-0">
+            <h3 class="truncate">{{ account?.displayName || user }}</h3>
+            <small class="truncate">@{{ user }}</small>
+          </div>
+        </div>
+        <RouterLink class="btn primary" to="/profile" @click="menu = ''"
+          ><UserRound />进入个人主页</RouterLink
+        >
         <button class="btn" @click="logout"><LogOut />退出登录</button>
       </div>
       <form v-else @submit.prevent="submit" class="stack">

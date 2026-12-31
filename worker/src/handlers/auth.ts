@@ -8,6 +8,7 @@ import {
   sessionCookie,
 } from '../lib/auth';
 import { ApiError, type Issue, ok, readJsonBody, readString, throwIfIssues } from '../lib/http';
+import { coverUrl } from '../lib/records';
 import type { Router } from '../lib/router';
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/;
@@ -15,6 +16,8 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_-]{3,32}$/;
 interface LoginRow {
   id: string;
   username: string;
+  display_name: string | null;
+  avatar_key: string | null;
   password_hash: string | null;
   password_salt: string | null;
   is_demo: number;
@@ -55,7 +58,9 @@ export function registerAuthRoutes(router: Router): void {
     }
 
     const token = await createSession(env, id);
-    return ok({ id, username, isDemo: false }, 201, { 'set-cookie': sessionCookie(token, url) });
+    return ok({ id, username, displayName: null, avatarUrl: null, isDemo: false }, 201, {
+      'set-cookie': sessionCookie(token, url),
+    });
   });
 
   router.post('/api/auth/login', async ({ request, env, url }) => {
@@ -66,7 +71,7 @@ export function registerAuthRoutes(router: Router): void {
     throwIfIssues(issues);
 
     const row = await env.DB.prepare(
-      'SELECT id, username, password_hash, password_salt, is_demo FROM users WHERE username = ?',
+      'SELECT id, username, display_name, avatar_key, password_hash, password_salt, is_demo FROM users WHERE username = ?',
     )
       .bind(username)
       .first<LoginRow>();
@@ -77,7 +82,17 @@ export function registerAuthRoutes(router: Router): void {
     if (!safeEqual(hash, row.password_hash)) throw new ApiError(401, 'UNAUTHORIZED', '账号或密码错误');
 
     const token = await createSession(env, row.id);
-    return ok({ id: row.id, username: row.username, isDemo: false }, 200, { 'set-cookie': sessionCookie(token, url) });
+    return ok(
+      {
+        id: row.id,
+        username: row.username,
+        displayName: row.display_name,
+        avatarUrl: coverUrl(row.avatar_key),
+        isDemo: false,
+      },
+      200,
+      { 'set-cookie': sessionCookie(token, url) },
+    );
   });
 
   router.post('/api/auth/logout', async ({ env, url, sessionHash }) => {
@@ -85,5 +100,13 @@ export function registerAuthRoutes(router: Router): void {
     return ok({ loggedOut: true }, 200, { 'set-cookie': clearSessionCookie(url) });
   });
 
-  router.get('/api/auth/me', ({ user }) => ok({ id: user.id, username: user.username, isDemo: user.isDemo }));
+  router.get('/api/auth/me', ({ user }) =>
+    ok({
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      avatarUrl: coverUrl(user.avatarKey),
+      isDemo: user.isDemo,
+    }),
+  );
 }

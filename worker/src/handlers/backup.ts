@@ -1,3 +1,4 @@
+import { DEMO_USER_ID } from '../lib/auth';
 import { getSemesterConfig } from '../lib/config';
 import { ApiError, type Issue, ok, readEnum, readJsonBody, readString, throwIfIssues } from '../lib/http';
 import {
@@ -14,9 +15,17 @@ import {
   upsertPreferences,
 } from '../lib/records';
 import type { Router } from '../lib/router';
-import { BOOK_STATUSES, readBookInput, readCourseInput, readPreferencesInput, TARGET_TYPES } from '../lib/validators';
+import {
+  BOOK_STATUSES,
+  readBookInput,
+  readCourseInput,
+  readPreferencesInput,
+  readProfileInput,
+  TARGET_TYPES,
+} from '../lib/validators';
 import { ensurePublicData, seedSampleData } from '../seed';
 import { DEFAULT_PREFERENCES } from './preferences';
+import { DEFAULT_DEMO_PROFILE } from './profiles';
 import { deleteCover } from './uploads';
 
 const BACKUP_VERSION = 1;
@@ -101,8 +110,8 @@ async function deleteObjects(env: Env, keys: string[]): Promise<void> {
   }
 }
 
-async function hasOwnCover(env: Env, key: string, userId: string): Promise<boolean> {
-  if (!key.startsWith(`covers/${userId}/`)) return false;
+async function hasOwnAsset(env: Env, key: string, prefix: 'covers' | 'avatars', userId: string): Promise<boolean> {
+  if (!key.startsWith(`${prefix}/${userId}/`)) return false;
   return (await env.BUCKET.head(key)) !== null;
 }
 
@@ -113,13 +122,22 @@ async function listOwnCovers(env: Env, userId: string): Promise<string[]> {
   return rows.results.map((row) => row.cover_key);
 }
 
+async function getOwnAvatar(env: Env, userId: string): Promise<string | null> {
+  const row = await env.DB.prepare('SELECT avatar_key FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ avatar_key: string | null }>();
+  return row?.avatar_key ?? null;
+}
+
 // R2 回收为尽力而为：清理失败不影响导出结果
 async function pruneStorage(env: Env, userId: string): Promise<void> {
   try {
-    const [snapshots, covers, boundCovers] = await Promise.all([
+    const [snapshots, covers, avatars, boundCovers, boundAvatar] = await Promise.all([
       listObjects(env.BUCKET, `backups/${userId}/`),
       listObjects(env.BUCKET, `covers/${userId}/`),
+      listObjects(env.BUCKET, `avatars/${userId}/`),
       listOwnCovers(env, userId),
+      getOwnAvatar(env, userId),
     ]);
 
     // 快照键名是导出时间戳，字典序即时间序，只保留最近 SNAPSHOT_KEEP 份
@@ -133,20 +151,43 @@ async function pruneStorage(env: Env, userId: string): Promise<void> {
     const orphanCovers = covers
       .filter((object) => !bound.has(object.key) && object.uploaded.getTime() < cutoff)
       .map((object) => object.key);
+    const orphanAvatars = avatars
+      .filter((object) => object.key !== boundAvatar && object.uploaded.getTime() < cutoff)
+      .map((object) => object.key);
 
-    await deleteObjects(env, [...staleSnapshots, ...orphanCovers]);
+    await deleteObjects(env, [...staleSnapshots, ...orphanCovers, ...orphanAvatars]);
   } catch {
     console.warn(JSON.stringify({ level: 'warn', message: 'R2 回收失败', userId }));
   }
 }
 
 export async function resetUserData(env: Env, userId: string, mode: (typeof RESET_MODES)[number]) {
-  const covers = await listOwnCovers(env, userId);
+  const [covers, avatarKey] = await Promise.all([listOwnCovers(env, userId), getOwnAvatar(env, userId)]);
   const [courseCount, bookCount, favoriteCount] = await env.DB.batch([
     env.DB.prepare('SELECT COUNT(*) AS total FROM courses WHERE user_id = ?').bind(userId),
     env.DB.prepare('SELECT COUNT(*) AS total FROM books WHERE user_id = ?').bind(userId),
     env.DB.prepare('SELECT COUNT(*) AS total FROM favorites WHERE user_id = ?').bind(userId),
   ]);
+
+  const now = new Date().toISOString();
+  const resetUserStmt =
+    mode === 'sample' && userId === DEMO_USER_ID
+      ? env.DB.prepare(
+          `UPDATE users
+           SET seeded = 1, display_name = ?, bio = ?, avatar_key = NULL, readme_md = ?, profile_updated_at = ?
+           WHERE id = ?`,
+        ).bind(
+          DEFAULT_DEMO_PROFILE.displayName,
+          DEFAULT_DEMO_PROFILE.bio,
+          DEFAULT_DEMO_PROFILE.readmeMd,
+          now,
+          userId,
+        )
+      : env.DB.prepare(
+          `UPDATE users
+           SET seeded = 1, display_name = NULL, bio = NULL, avatar_key = NULL, readme_md = NULL, profile_updated_at = NULL
+           WHERE id = ?`,
+        ).bind(userId);
 
   // 只清指定账号个人数据；公共基础表不参与
   await env.DB.batch([
@@ -155,10 +196,11 @@ export async function resetUserData(env: Env, userId: string, mode: (typeof RESE
     env.DB.prepare('DELETE FROM courses WHERE user_id = ?').bind(userId),
     env.DB.prepare('DELETE FROM preferences WHERE user_id = ?').bind(userId),
     // 清空后不再触发示例数据自动填充，是否恢复示例由 mode 决定
-    env.DB.prepare('UPDATE users SET seeded = 1 WHERE id = ?').bind(userId),
+    resetUserStmt,
   ]);
 
   for (const key of covers) await deleteCover(env, key);
+  if (avatarKey) await deleteCover(env, avatarKey);
   const seeded = mode === 'sample' ? await seedSampleData(env, userId) : { courses: 0, books: 0 };
 
   return {
@@ -170,12 +212,26 @@ export async function resetUserData(env: Env, userId: string, mode: (typeof RESE
 
 export function registerBackupRoutes(router: Router): void {
   router.get('/api/backup/export', async ({ env, user }) => {
-    const [courses, books, favorites, preferences] = await env.DB.batch([
+    const [courses, books, favorites, preferences, profileResult] = await env.DB.batch([
       env.DB.prepare('SELECT * FROM courses WHERE user_id = ? ORDER BY created_at, id').bind(user.id),
       env.DB.prepare('SELECT * FROM books WHERE user_id = ? ORDER BY created_at, id').bind(user.id),
       env.DB.prepare('SELECT * FROM favorites WHERE user_id = ? ORDER BY created_at, id').bind(user.id),
       env.DB.prepare('SELECT * FROM preferences WHERE user_id = ?').bind(user.id),
+      env.DB.prepare('SELECT display_name, bio, avatar_key, readme_md FROM users WHERE id = ?').bind(user.id),
     ]);
+
+    const profileRow = profileResult.results[0] as
+      | { display_name: string | null; bio: string | null; avatar_key: string | null; readme_md: string | null }
+      | undefined;
+    const profile =
+      profileRow && (profileRow.display_name || profileRow.bio || profileRow.avatar_key || profileRow.readme_md)
+        ? {
+            displayName: profileRow.display_name,
+            bio: profileRow.bio,
+            avatarKey: profileRow.avatar_key,
+            readmeMd: profileRow.readme_md,
+          }
+        : null;
 
     const payload = {
       version: BACKUP_VERSION,
@@ -184,6 +240,7 @@ export function registerBackupRoutes(router: Router): void {
       books: (books.results as BookRow[]).map(mapBookForBackup),
       favorites: (favorites.results as FavoriteRow[]).map(mapFavorite),
       preferences: preferences.results.length > 0 ? mapPreferences(preferences.results[0] as PreferencesRow) : null,
+      profile,
     };
 
     // 同步在 R2 留存一份快照，键为 backups/{userId}/{导出时间}.json
@@ -208,6 +265,15 @@ export function registerBackupRoutes(router: Router): void {
     } else if (rawPreferences !== null && (typeof rawPreferences !== 'object' || Array.isArray(rawPreferences))) {
       issues.push({ field: 'preferences', message: '偏好数据必须是对象或 null' });
     }
+    const hasProfileField = 'profile' in body;
+    const rawProfile = body.profile;
+    if (
+      hasProfileField &&
+      rawProfile !== null &&
+      (typeof rawProfile !== 'object' || Array.isArray(rawProfile))
+    ) {
+      issues.push({ field: 'profile', message: '个人资料必须是对象或 null' });
+    }
     throwIfIssues(issues);
 
     const collections = { courses, books, favorites };
@@ -226,6 +292,7 @@ export function registerBackupRoutes(router: Router): void {
     await ensurePublicData(env);
     const now = new Date().toISOString();
     const existingCovers = await listOwnCovers(env, user.id);
+    const existingAvatar = await getOwnAvatar(env, user.id);
 
     // 导入恢复：先清空当前账号个人数据，再按备份重建；公共基础表不参与
     const statements: D1PreparedStatement[] = [
@@ -253,7 +320,7 @@ export function registerBackupRoutes(router: Router): void {
       // 备份文件不含图片内容：封面对象已不存在或不属于当前账号时丢弃引用
       let coverKey: string | null = null;
       if (parsed.input.coverKey !== null) {
-        if (await hasOwnCover(env, parsed.input.coverKey, user.id)) coverKey = parsed.input.coverKey;
+        if (await hasOwnAsset(env, parsed.input.coverKey, 'covers', user.id)) coverKey = parsed.input.coverKey;
         else skippedCovers += 1;
       }
       if (coverKey !== null) keptCovers.add(coverKey);
@@ -336,10 +403,45 @@ export function registerBackupRoutes(router: Router): void {
       statements.push(upsertPreferences(env, user.id, { ...DEFAULT_PREFERENCES, ...patch }, now));
     }
 
+    let importedProfile = false;
+    let keptAvatar: string | null = existingAvatar;
+    let skippedAvatars = 0;
+    if (hasProfileField) {
+      if (rawProfile === null) {
+        keptAvatar = null;
+        statements.push(
+          env.DB.prepare(
+            `UPDATE users
+             SET display_name = NULL, bio = NULL, avatar_key = NULL, readme_md = NULL, profile_updated_at = NULL
+             WHERE id = ?`,
+          ).bind(user.id),
+        );
+      } else {
+        const parsedProfile = withPath('profile.', () => readProfileInput(rawProfile as Record<string, unknown>));
+        let avatarKey: string | null = null;
+        if (parsedProfile.avatarKey !== null) {
+          if (await hasOwnAsset(env, parsedProfile.avatarKey, 'avatars', user.id)) avatarKey = parsedProfile.avatarKey;
+          else skippedAvatars += 1;
+        }
+        keptAvatar = avatarKey;
+        importedProfile = true;
+        statements.push(
+          env.DB.prepare(
+            `UPDATE users
+             SET display_name = ?, bio = ?, avatar_key = ?, readme_md = ?, profile_updated_at = ?
+             WHERE id = ?`,
+          ).bind(parsedProfile.displayName, parsedProfile.bio, avatarKey, parsedProfile.readmeMd, now, user.id),
+        );
+      }
+    }
+
     // 清空与重建放在同一个 D1 批次（单事务）内：任一语句失败则整体不生效，不会留下半恢复数据
     await env.DB.batch(statements);
     for (const key of existingCovers) {
       if (!keptCovers.has(key)) await deleteCover(env, key);
+    }
+    if (existingAvatar && existingAvatar !== keptAvatar) {
+      await deleteCover(env, existingAvatar);
     }
 
     return ok({
@@ -348,8 +450,9 @@ export function registerBackupRoutes(router: Router): void {
         books: books.length,
         favorites: keptFavorites.size,
         preferences: hasPreferences,
+        profile: importedProfile,
       },
-      skipped: { favorites: skippedFavorites, covers: skippedCovers },
+      skipped: { favorites: skippedFavorites, covers: skippedCovers, avatars: skippedAvatars },
     });
   });
 

@@ -261,7 +261,8 @@ export function registerAdminRoutes(router: Router): void {
       .bind(...binds)
       .first<{ total: number }>();
     const rows = await env.DB.prepare(
-      `SELECT b.*, u.username AS publisher, 0 AS favorited
+      `SELECT b.*, u.username AS publisher, u.display_name AS publisher_name,
+        u.avatar_key AS publisher_avatar_key, 0 AS favorited
        ${fromSql} ${whereSql}
        ORDER BY b.created_at DESC
        LIMIT ? OFFSET ?`,
@@ -279,7 +280,9 @@ export function registerAdminRoutes(router: Router): void {
   router.patch('/api/admin/books/:id/status', async ({ request, env, params }) => {
     await requireAdmin(request, env);
     const existing = await env.DB.prepare(
-      'SELECT b.*, u.username AS publisher, 0 AS favorited FROM books b JOIN users u ON u.id = b.user_id WHERE b.id = ?',
+      `SELECT b.*, u.username AS publisher, u.display_name AS publisher_name,
+        u.avatar_key AS publisher_avatar_key, 0 AS favorited
+       FROM books b JOIN users u ON u.id = b.user_id WHERE b.id = ?`,
     )
       .bind(params.id)
       .first<BookRow>();
@@ -464,7 +467,7 @@ export function registerAdminRoutes(router: Router): void {
   router.get('/api/admin/users', async ({ request, env }) => {
     await requireAdmin(request, env);
     const rows = await env.DB.prepare(
-      `SELECT u.id, u.username, u.is_demo, u.created_at,
+      `SELECT u.id, u.username, u.display_name, u.is_demo, u.created_at,
         (SELECT COUNT(*) FROM courses c WHERE c.user_id = u.id) AS courses_count,
         (SELECT COUNT(*) FROM books b WHERE b.user_id = u.id) AS books_count
        FROM users u
@@ -472,6 +475,7 @@ export function registerAdminRoutes(router: Router): void {
     ).all<{
       id: string;
       username: string;
+      display_name: string | null;
       is_demo: number;
       created_at: string;
       courses_count: number;
@@ -481,6 +485,7 @@ export function registerAdminRoutes(router: Router): void {
       rows.results.map((row) => ({
         id: row.id,
         username: row.username,
+        displayName: row.display_name,
         isDemo: row.is_demo === 1,
         createdAt: row.created_at,
         coursesCount: row.courses_count,
@@ -504,9 +509,9 @@ export function registerAdminRoutes(router: Router): void {
     if (params.id === DEMO_USER_ID) {
       throw new ApiError(400, 'BAD_REQUEST', '内置演示账号不能删除，请使用重置功能');
     }
-    const existing = await env.DB.prepare('SELECT id, is_demo FROM users WHERE id = ?')
+    const existing = await env.DB.prepare('SELECT id, is_demo, avatar_key FROM users WHERE id = ?')
       .bind(params.id)
-      .first<{ id: string; is_demo: number }>();
+      .first<{ id: string; is_demo: number; avatar_key: string | null }>();
     if (!existing) throw new ApiError(404, 'NOT_FOUND', '用户不存在');
     if (existing.is_demo === 1) {
       throw new ApiError(400, 'BAD_REQUEST', '内置演示账号不能删除');
@@ -527,6 +532,7 @@ export function registerAdminRoutes(router: Router): void {
     for (const book of books.results) {
       if (book.cover_key) await deleteCover(env, book.cover_key);
     }
+    if (existing.avatar_key) await deleteCover(env, existing.avatar_key);
     return ok({ id: params.id, deleted: true });
   });
 }
